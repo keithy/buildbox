@@ -17,10 +17,8 @@
       "spec": "8 vCPU.16GB.NVMe.arm",
       "docs": "https://www.hetzner.com/cloud#pricing",
       "image": "ubuntu-24.04",
-      "sshKeyName": "micro-demo",
       "userData": ""
     },
-    "sshKeyName": "micro-demo",
     "hcloudConfig": "DEFAULT",
     "hcloudConfigFile": "~/.config/hcloud/config",
     "extraOptions": {}
@@ -28,8 +26,9 @@
   "ssh": {
     "user": "root",
     "port": 22,
-    "key": "",
-    "config_host": "arm.large.hetzner"
+    "config_host": "arm.large.hetzner",
+    "keyName": "micro-demo",
+    "keyFile": "~/.ssh/aws-demo.pem"
   },
   "probe": {
     "enable": true,
@@ -47,6 +46,6 @@
     "provider": "hetzner"
   },
   "generated": {
-    "sources": "6887e1af8436faf48322f4c1d5271092a2885b22f13be4a88634da873ecd47de"
+    "sources": "22adae06a6b8b14008defc26c6a38d9a5e74b35b13df96fa39056370dc56fef9"
   }
 }

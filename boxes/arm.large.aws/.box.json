@@ -19,7 +19,6 @@
       "docs": "https://aws.amazon.com/ec2/instance-types/c8g/",
       "image": "ubuntu/images/hvm-ssd/ubuntu-jammy-22.04-arm64-server-*",
       "imageId": "ami-0c673e387f09ed29b",
-      "keyPair": "aws-demo",
       "rootVolumeGb": 40,
       "scratchVolumeGb": 0
     },
@@ -28,7 +27,6 @@
     "userData": "",
     "userDataUri": "",
     "publicIp": "true",
-    "keyPair": "aws-demo",
     "awsConfig": "default",
     "awsConfigFile": "~/.aws/config",
     "extraOptions": {}
@@ -36,8 +34,9 @@
   "ssh": {
     "user": "ubuntu",
     "port": 22,
-    "key": "",
-    "config_host": "arm.large.aws"
+    "config_host": "arm.large.aws",
+    "keyName": "aws-demo",
+    "keyFile": "~/.ssh/aws-demo.pem"
   },
   "probe": {
     "enable": true,
@@ -55,6 +54,6 @@
     "provider": "aws"
   },
   "generated": {
-    "sources": "0f35ad84a0eb8efdfcb73f557c9770d4a07e2fcd24cc67d4a9363e2d593a3de2"
+    "sources": "224e592e51c88895a77d6c4bc3538dcd92f8cddf4d433c5c42d395f3465ae823"
   }
 }

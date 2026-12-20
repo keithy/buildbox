@@ -118,6 +118,27 @@ cd boxes/amd64.large.aws  && bf aws box
 Both commands rewrite `.box.json` in place. The regeneration is
 idempotent — a second run produces no diff.
 
+## The keys
+
+A box says which key it uses, in the Ssh orthogonal:
+
+```pkl
+ssh: shape.Ssh = new {
+    user = "root"
+    keyName = "micro-demo"              # the name the cloud knows it by
+    keyFile = "~/.ssh/aws-demo.pem"     # the private half, on this machine
+}
+```
+
+`keyName` is one name across providers: on Hetzner it is the ssh-key
+label, on AWS the EC2 key-pair name. The cloud-side name and the
+local-side file are usually *different* — the cloud's is the
+account's label for the key, the local one is a file.
+
+The key name belongs on the box, not on the instance shape. A shape
+describes hardware, and two boxes on the same shape may use different
+keys.
+
 ## Running without pkl
 
 Because the resolved model is committed, a box can be read without

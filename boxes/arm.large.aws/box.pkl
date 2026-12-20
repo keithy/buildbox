@@ -41,11 +41,12 @@ box: shape.HostBox = new {
     desc = "AWS c8g.2xlarge ARM build host (8 vCPU / 16GB) — disposable"
     location = loc.eu_west_2
     instance = shape.c8g_2xlarge_ubuntu_22_04_eu_west_2
-    keyPair = "aws-demo"
 }
 
 ssh: shape.Ssh = new {
+    keyName = "aws-demo"
     user = "ubuntu"
+    keyFile = "~/.ssh/aws-demo.pem"
     port = 22
 }
 

@@ -37,11 +37,12 @@ box: shape.HostBox = new {
     desc = "Hetzner cx43 x86 build host (8 vCPU / 16GB) — disposable"
     location = loc.nbg1
     instance = shape.cx43_ubuntu_24_04
-    sshKeyName = "micro-demo"
 }
 
 ssh: shape.Ssh = new {
+    keyName = "micro-demo"
     user = "root"
+    keyFile = "~/.ssh/aws-demo.pem"
     port = 22
 }
 
