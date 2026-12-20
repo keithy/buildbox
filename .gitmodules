@@ -1,0 +1,4 @@
+[submodule "bashaform"]
+	path = bashaform
+	url = https://gitlab.com/angelbox/bashaform.git
+	branch = beta

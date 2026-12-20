@@ -1,0 +1,49 @@
+{
+  "box": {
+    "name": "arm.large.hetzner",
+    "family": "hetzner",
+    "fullName": "arm.large.hetzner",
+    "desc": "Hetzner cax31 ARM build host (8 vCPU / 16GB) — disposable",
+    "provider": "hetzner",
+    "instanceId": "",
+    "label": "",
+    "location": {
+      "location": "nbg1",
+      "locationName": "Nuremberg, Germany",
+      "networkZone": "eu-central"
+    },
+    "instance": {
+      "shape": "cax31",
+      "spec": "8 vCPU.16GB.NVMe.arm",
+      "docs": "https://www.hetzner.com/cloud#pricing",
+      "image": "ubuntu-24.04",
+      "sshKeyName": "micro-demo",
+      "userData": ""
+    },
+    "sshKeyName": "micro-demo",
+    "hcloudConfig": "DEFAULT",
+    "hcloudConfigFile": "~/.config/hcloud/config",
+    "extraOptions": {}
+  },
+  "ssh": {
+    "user": "root",
+    "port": 22,
+    "key": "",
+    "config_host": "arm.large.hetzner"
+  },
+  "probe": {
+    "enable": true,
+    "from": [
+      "/etc",
+      "/boot/.box.json"
+    ],
+    "to": "/Users/keith/code/BuildBox/boxes/arm.large.hetzner/(probed)"
+  },
+  "meta": {
+    "costNote": "Hetzner cax31: ~€0.034/hr net (~€0.02 for a 30 min build)",
+    "purpose": "Disposable large ARM build host",
+    "size": "large",
+    "arch": "arm",
+    "provider": "hetzner"
+  }
+}

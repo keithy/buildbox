@@ -1,0 +1,61 @@
+/*
+ * box.pkl — arm.large.aws (AWS c8g.2xlarge build host).
+ *
+ * A disposable build host: 8 vCPU / 16GB on Graviton4 ARM, in London,
+ * built to be rented, used, and destroyed.
+ *
+ * The arch is in the name because it changes what the box can build.
+ * c8g is AWS's Graviton4 line; it is the same 8 vCPU / 16GB footprint
+ * as the x86 c5/c7i 2xlarge at a lower hourly rate. A project whose
+ * build depends on a prebuilt x86 binary does not belong on this
+ * shape.
+ *
+ * Launch:
+ *   cd ~/code/buildbox/boxes/arm.large.aws
+ *   bf aws launch              # dry-run
+ *   bf aws launch --confirm    # actually launch
+ *
+ * Park:
+ *   bf aws snapshot --stop --create --start --prune 1
+ *   bf aws destroy --confirm
+ *
+ * Unpark:
+ *   bf aws snapshot --reify --confirm
+ *
+ * The shape facade comes from the sibling `shape.pkl`, which re-exports
+ * the AWS HostBox type, the Ssh orthogonal, and the
+ * c8g_2xlarge_ubuntu_22_04_eu_west_2 hardware constant. The location
+ * is referenced from bashaform/aws/_location/ directly, since it
+ * varies per-box.
+ *
+ * Note the key pair: AWS uses an EC2 key-pair, not a public-key file.
+ * The name is "aws-demo", and it must already exist in the region —
+ * `bf aws key-pairs` lists them.
+ */
+
+import "shape.pkl" as shape
+import "../../bashaform/aws/_location/eu-west-2.pkl" as loc
+
+box: shape.HostBox = new {
+    name = "arm.large.aws"
+    desc = "AWS c8g.2xlarge ARM build host (8 vCPU / 16GB) — disposable"
+    location = loc.eu_west_2
+    instance = shape.c8g_2xlarge_ubuntu_22_04_eu_west_2
+    keyPair = "aws-demo"
+}
+
+ssh: shape.Ssh = new {
+    user = "ubuntu"
+    port = 22
+}
+
+meta = new Dynamic {
+    costNote = "AWS c8g.2xlarge (Graviton4): ~€0.11/hr on demand"
+    purpose = "Disposable large ARM build host"
+
+    // The size and arch the resolver matches on. A project that asks
+    // for a large ARM build gets this host.
+    size = "large"
+    arch = "arm"
+    provider = "aws"
+}

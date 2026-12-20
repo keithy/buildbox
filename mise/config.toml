@@ -1,0 +1,27 @@
+# buildbox — the local toolchain.
+#
+# This is buildbox's own mise config: the tools buildbox itself needs
+# to rent a host, read the box model, and run a build. It is not the
+# project's config — a project that borrows buildbox brings its own
+# tools in its own mise.toml, and layers them over this.
+
+[tools]
+# The box model. `pkl eval` is how box.pkl becomes JSON.
+pkl = "latest"
+# The provider CLIs. Which one is needed depends on the provider the
+# build host is on; hcloud covers Hetzner.
+hcloud = "latest"
+awscli = "latest"
+oci = "latest"
+# The sync.
+mutagen = "latest"
+# Shell tooling for the build scripts.
+"github:TekWizely/bash-tpl" = "latest"
+jq = "latest"
+
+# There is deliberately no [env] here.
+#
+# buildbox does not need to be told where it is: `bb --which` reports
+# the installation root, and that is the answer that cannot go stale.
+# A BUILDBOX variable in this file would shadow any value set
+# elsewhere, which is the opposite of what is wanted.

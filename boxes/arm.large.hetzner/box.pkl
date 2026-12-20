@@ -1,0 +1,60 @@
+/*
+ * box.pkl — arm.large.hetzner (Hetzner cax31 build host).
+ *
+ * A disposable build host: 8 vCPU / 16GB on ARM, in Nuremberg, built
+ * to be rented, used, and destroyed.
+ *
+ * The arch is in the name because it matters. cax is Hetzner's ARM
+ * line, and at 8 vCPU / 16GB it is the same footprint as the cpx42
+ * x86 shape for about a third of the price — see the catalogue entry
+ * in bashaform/hetzner/_instance/cax31.ubuntu-24.04.pkl for the
+ * comparison.
+ *
+ * Launch:
+ *   cd ~/code/buildbox/boxes/arm.large.hetzner
+ *   bf hetzner launch              # dry-run
+ *   bf hetzner launch --confirm    # actually launch
+ *
+ * Park:
+ *   bf hetzner snapshot --stop --create --start --prune 1
+ *   bf hetzner destroy --confirm
+ *
+ * Unpark:
+ *   bf hetzner snapshot --reify --confirm
+ *
+ * The shape facade comes from the sibling `shape.pkl`, which re-exports
+ * the Hetzner HostBox type, the Ssh orthogonal, and the
+ * cax31_ubuntu_24_04 hardware constant. The location is referenced
+ * from bashaform/hetzner/_location/ directly, since it varies per-box.
+ *
+ * The bash pipeline reads `defaults.resolver` from shape.pkl, so the
+ * box is resolved through the picklebox resolver rather than the
+ * legacy `pkl eval --format json` path.
+ */
+
+import "shape.pkl" as shape
+import "../../bashaform/hetzner/_location/locations.pkl" as loc
+
+box: shape.HostBox = new {
+    name = "arm.large.hetzner"
+    desc = "Hetzner cax31 ARM build host (8 vCPU / 16GB) — disposable"
+    location = loc.nbg1
+    instance = shape.cax31_ubuntu_24_04
+    sshKeyName = "micro-demo"
+}
+
+ssh: shape.Ssh = new {
+    user = "root"
+    port = 22
+}
+
+meta = new Dynamic {
+    costNote = "Hetzner cax31: ~€0.034/hr net (~€0.02 for a 30 min build)"
+    purpose = "Disposable large ARM build host"
+
+    // The size and arch the resolver matches on. A project that asks
+    // for a large ARM build gets this host.
+    size = "large"
+    arch = "arm"
+    provider = "hetzner"
+}
