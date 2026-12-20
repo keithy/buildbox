@@ -53,5 +53,8 @@
     "size": "large",
     "arch": "arm",
     "provider": "aws"
+  },
+  "generated": {
+    "sources": "0f35ad84a0eb8efdfcb73f557c9770d4a07e2fcd24cc67d4a9363e2d593a3de2"
   }
 }

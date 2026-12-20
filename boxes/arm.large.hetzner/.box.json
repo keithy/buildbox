@@ -45,5 +45,8 @@
     "size": "large",
     "arch": "arm",
     "provider": "hetzner"
+  },
+  "generated": {
+    "sources": "6887e1af8436faf48322f4c1d5271092a2885b22f13be4a88634da873ecd47de"
   }
 }
