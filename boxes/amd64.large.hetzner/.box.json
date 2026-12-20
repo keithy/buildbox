@@ -1,0 +1,52 @@
+{
+  "box": {
+    "name": "amd64.large.hetzner",
+    "family": "hetzner",
+    "fullName": "amd64.large.hetzner",
+    "desc": "Hetzner cx43 x86 build host (8 vCPU / 16GB) — disposable",
+    "provider": "hetzner",
+    "instanceId": "",
+    "label": "",
+    "location": {
+      "location": "nbg1",
+      "locationName": "Nuremberg, Germany",
+      "networkZone": "eu-central"
+    },
+    "instance": {
+      "shape": "cx43",
+      "spec": "8 vCPU.16GB.SSD",
+      "docs": "https://www.hetzner.com/cloud#pricing",
+      "image": "ubuntu-24.04",
+      "sshKeyName": "micro-demo",
+      "userData": ""
+    },
+    "sshKeyName": "micro-demo",
+    "hcloudConfig": "DEFAULT",
+    "hcloudConfigFile": "~/.config/hcloud/config",
+    "extraOptions": {}
+  },
+  "ssh": {
+    "user": "root",
+    "port": 22,
+    "key": "",
+    "config_host": "amd64.large.hetzner"
+  },
+  "probe": {
+    "enable": true,
+    "from": [
+      "/etc",
+      "/boot/.box.json"
+    ],
+    "to": "/Users/keith/code/BuildBox/boxes/amd64.large.hetzner/(probed)"
+  },
+  "meta": {
+    "costNote": "Hetzner cx43: ~€0.026/hr net (~€0.013 for a 30 min build)",
+    "purpose": "Disposable large x86 build host",
+    "size": "large",
+    "arch": "amd64",
+    "provider": "hetzner"
+  },
+  "generated": {
+    "sources": "7a048950ac6088d4fbc7753176143fb389672cacc15a8aa7d197e6d0b0ec8f72"
+  }
+}

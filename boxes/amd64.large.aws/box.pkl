@@ -1,0 +1,54 @@
+/*
+ * box.pkl — amd64.large.aws (AWS c8i.2xlarge build host).
+ *
+ * A disposable build host: 8 vCPU / 16GB on x86, in London, built to
+ * be rented, used, and destroyed.
+ *
+ * The naming is <arch>.<size>.<provider>: arch is amd64 or arm,
+ * size is large (16GB) or vlarge (32GB).
+ *
+ * Note that 16GB is exactly the peak of the Talos kernel link step.
+ * A build that needs headroom wants amd64.vlarge.aws.
+ *
+ * Launch:
+ *   cd ~/code/buildbox/boxes/amd64.large.aws
+ *   bf aws launch              # dry-run
+ *   bf aws launch --confirm    # actually launch
+ *
+ * Park:
+ *   bf aws snapshot --stop --create --start --prune 1
+ *   bf aws destroy --confirm
+ *
+ * Unpark:
+ *   bf aws snapshot --reify --confirm
+ *
+ * Note the key pair: AWS uses an EC2 key-pair, not a public-key file.
+ * The name is "aws-demo", and it must already exist in the region —
+ * `bf aws key-pairs` lists them.
+ */
+
+import "shape.pkl" as shape
+import "../../bashaform/aws/_location/eu-west-2.pkl" as loc
+
+box: shape.HostBox = new {
+    name = "amd64.large.aws"
+    desc = "AWS c8i.2xlarge x86 build host (8 vCPU / 16GB) — disposable"
+    location = loc.eu_west_2
+    instance = shape.c8i_2xlarge_ubuntu_22_04_eu_west_2
+    keyPair = "aws-demo"
+}
+
+ssh: shape.Ssh = new {
+    user = "ubuntu"
+    port = 22
+}
+
+meta = new Dynamic {
+    costNote = "AWS c8i.2xlarge: ~€0.16/hr on demand"
+    purpose = "Disposable large x86 build host"
+
+    // The size and arch the resolver matches on.
+    size = "large"
+    arch = "amd64"
+    provider = "aws"
+}

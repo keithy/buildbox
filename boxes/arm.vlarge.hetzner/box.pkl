@@ -1,0 +1,57 @@
+/*
+ * box.pkl — arm.vlarge.hetzner (Hetzner cax41 build host).
+ *
+ * A disposable build host: 16 vCPU / 32GB on ARM, in Nuremberg,
+ * built to be rented, used, and destroyed.
+ *
+ * The ARM counterpart to amd64.vlarge.hetzner: the same 16 vCPU /
+ * 32GB, on Hetzner's Ampere line.
+ *
+ * Note the pricing runs the other way on this tier. At 32GB the x86
+ * shape (cx53) is the cheaper one — €0.047 against €0.066 — whereas
+ * at 16GB the ARM shape (cax31, €0.034) beats the x86 (cx43, €0.026)
+ * by less than a cent. The ARM line is not uniformly the cheaper
+ * one; it is the cheaper one at the small sizes.
+ *
+ * A build on this host has to be architecture-portable. Most are —
+ * Go, Rust and C toolchains are all first-class on arm64 — but a
+ * project depending on a prebuilt x86 binary does not belong here.
+ *
+ * Launch:
+ *   cd ~/code/buildbox/boxes/arm.vlarge.hetzner
+ *   bf hetzner launch              # dry-run
+ *   bf hetzner launch --confirm    # actually launch
+ *
+ * Park:
+ *   bf hetzner snapshot --stop --create --start --prune 1
+ *   bf hetzner destroy --confirm
+ *
+ * Unpark:
+ *   bf hetzner snapshot --reify --confirm
+ */
+
+import "shape.pkl" as shape
+import "../../bashaform/hetzner/_location/locations.pkl" as loc
+
+box: shape.HostBox = new {
+    name = "arm.vlarge.hetzner"
+    desc = "Hetzner cax41 ARM build host (16 vCPU / 32GB) — disposable"
+    location = loc.nbg1
+    instance = shape.cax41_ubuntu_24_04
+    sshKeyName = "micro-demo"
+}
+
+ssh: shape.Ssh = new {
+    user = "root"
+    port = 22
+}
+
+meta = new Dynamic {
+    costNote = "Hetzner cax41: ~€0.066/hr net (~€0.033 for a 30 min build)"
+    purpose = "Disposable vlarge ARM build host"
+
+    // The size and arch the resolver matches on.
+    size = "vlarge"
+    arch = "arm"
+    provider = "hetzner"
+}

@@ -1,0 +1,52 @@
+{
+  "box": {
+    "name": "amd64.vlarge.hetzner",
+    "family": "hetzner",
+    "fullName": "amd64.vlarge.hetzner",
+    "desc": "Hetzner cx53 x86 build host (16 vCPU / 32GB) — disposable",
+    "provider": "hetzner",
+    "instanceId": "",
+    "label": "",
+    "location": {
+      "location": "nbg1",
+      "locationName": "Nuremberg, Germany",
+      "networkZone": "eu-central"
+    },
+    "instance": {
+      "shape": "cx53",
+      "spec": "16 vCPU.32GB.SSD",
+      "docs": "https://www.hetzner.com/cloud#pricing",
+      "image": "ubuntu-24.04",
+      "sshKeyName": "micro-demo",
+      "userData": ""
+    },
+    "sshKeyName": "micro-demo",
+    "hcloudConfig": "DEFAULT",
+    "hcloudConfigFile": "~/.config/hcloud/config",
+    "extraOptions": {}
+  },
+  "ssh": {
+    "user": "root",
+    "port": 22,
+    "key": "",
+    "config_host": "amd64.vlarge.hetzner"
+  },
+  "probe": {
+    "enable": true,
+    "from": [
+      "/etc",
+      "/boot/.box.json"
+    ],
+    "to": "/Users/keith/code/BuildBox/boxes/amd64.vlarge.hetzner/(probed)"
+  },
+  "meta": {
+    "costNote": "Hetzner cx53: ~€0.047/hr net (~€0.024 for a 30 min build)",
+    "purpose": "Disposable vlarge x86 build host",
+    "size": "vlarge",
+    "arch": "amd64",
+    "provider": "hetzner"
+  },
+  "generated": {
+    "sources": "7c371272a8ba1a5655219c37768bb81a7cc90ea45a8de1aa0f16ede349c291ea"
+  }
+}

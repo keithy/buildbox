@@ -1,0 +1,52 @@
+{
+  "box": {
+    "name": "arm.vlarge.hetzner",
+    "family": "hetzner",
+    "fullName": "arm.vlarge.hetzner",
+    "desc": "Hetzner cax41 ARM build host (16 vCPU / 32GB) — disposable",
+    "provider": "hetzner",
+    "instanceId": "",
+    "label": "",
+    "location": {
+      "location": "nbg1",
+      "locationName": "Nuremberg, Germany",
+      "networkZone": "eu-central"
+    },
+    "instance": {
+      "shape": "cax41",
+      "spec": "16 vCPU.32GB.NVMe.arm",
+      "docs": "https://www.hetzner.com/cloud#pricing",
+      "image": "ubuntu-24.04",
+      "sshKeyName": "micro-demo",
+      "userData": ""
+    },
+    "sshKeyName": "micro-demo",
+    "hcloudConfig": "DEFAULT",
+    "hcloudConfigFile": "~/.config/hcloud/config",
+    "extraOptions": {}
+  },
+  "ssh": {
+    "user": "root",
+    "port": 22,
+    "key": "",
+    "config_host": "arm.vlarge.hetzner"
+  },
+  "probe": {
+    "enable": true,
+    "from": [
+      "/etc",
+      "/boot/.box.json"
+    ],
+    "to": "/Users/keith/code/BuildBox/boxes/arm.vlarge.hetzner/(probed)"
+  },
+  "meta": {
+    "costNote": "Hetzner cax41: ~€0.066/hr net (~€0.033 for a 30 min build)",
+    "purpose": "Disposable vlarge ARM build host",
+    "size": "vlarge",
+    "arch": "arm",
+    "provider": "hetzner"
+  },
+  "generated": {
+    "sources": "f186a95c84db2433cb09f5527cdd958603167eb776ab97c35743d9a760651248"
+  }
+}

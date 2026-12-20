@@ -1,0 +1,56 @@
+/*
+ * box.pkl — amd64.large.hetzner (Hetzner cx43 build host).
+ *
+ * A disposable build host: 8 vCPU / 16GB on x86, in Nuremberg, built
+ * to be rented, used, and destroyed.
+ *
+ * The naming is <arch>.<size>.<provider>: arch is amd64 or arm,
+ * size is large (16GB) or vlarge (32GB).
+ *
+ * cx43 is the shared-CPU x86 line — the same 8 vCPU / 16GB as the
+ * dedicated cpx42 for a quarter of the price, and a shade under the
+ * ARM cax31. For a build that is mostly compiling, shared CPU is the
+ * right trade: the difference is paid for in wall-clock time, not in
+ * money.
+ *
+ * Note that 16GB is exactly the peak of the Talos kernel link step.
+ * A build that needs headroom wants amd64.vlarge.hetzner.
+ *
+ * Launch:
+ *   cd ~/code/buildbox/boxes/amd64.large.hetzner
+ *   bf hetzner launch              # dry-run
+ *   bf hetzner launch --confirm    # actually launch
+ *
+ * Park:
+ *   bf hetzner snapshot --stop --create --start --prune 1
+ *   bf hetzner destroy --confirm
+ *
+ * Unpark:
+ *   bf hetzner snapshot --reify --confirm
+ */
+
+import "shape.pkl" as shape
+import "../../bashaform/hetzner/_location/locations.pkl" as loc
+
+box: shape.HostBox = new {
+    name = "amd64.large.hetzner"
+    desc = "Hetzner cx43 x86 build host (8 vCPU / 16GB) — disposable"
+    location = loc.nbg1
+    instance = shape.cx43_ubuntu_24_04
+    sshKeyName = "micro-demo"
+}
+
+ssh: shape.Ssh = new {
+    user = "root"
+    port = 22
+}
+
+meta = new Dynamic {
+    costNote = "Hetzner cx43: ~€0.026/hr net (~€0.013 for a 30 min build)"
+    purpose = "Disposable large x86 build host"
+
+    // The size and arch the resolver matches on.
+    size = "large"
+    arch = "amd64"
+    provider = "hetzner"
+}

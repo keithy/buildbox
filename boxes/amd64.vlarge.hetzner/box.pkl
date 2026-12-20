@@ -1,0 +1,55 @@
+/*
+ * box.pkl — amd64.vlarge.hetzner (Hetzner cx53 build host).
+ *
+ * A disposable build host: 16 vCPU / 32GB on x86, in Nuremberg,
+ * built to be rented, used, and destroyed.
+ *
+ * "vlarge" is the size a build wants when the peak needs headroom.
+ * The Talos kernel link step peaks at roughly 16GB, so a 16GB host
+ * sits exactly at that limit — the build either fits, or is killed by
+ * the OOM reaper at the worst possible moment, ninety minutes into a
+ * thirty minute build. 32GB costs about two cents more and removes
+ * the failure mode.
+ *
+ * cx53 is the shared-CPU x86 line. Its ARM counterpart is cax41,
+ * which is bigger on disk (320GB against 320GB, same) and about
+ * forty percent dearer.
+ *
+ * Launch:
+ *   cd ~/code/buildbox/boxes/amd64.vlarge.hetzner
+ *   bf hetzner launch              # dry-run
+ *   bf hetzner launch --confirm    # actually launch
+ *
+ * Park:
+ *   bf hetzner snapshot --stop --create --start --prune 1
+ *   bf hetzner destroy --confirm
+ *
+ * Unpark:
+ *   bf hetzner snapshot --reify --confirm
+ */
+
+import "shape.pkl" as shape
+import "../../bashaform/hetzner/_location/locations.pkl" as loc
+
+box: shape.HostBox = new {
+    name = "amd64.vlarge.hetzner"
+    desc = "Hetzner cx53 x86 build host (16 vCPU / 32GB) — disposable"
+    location = loc.nbg1
+    instance = shape.cx53_ubuntu_24_04
+    sshKeyName = "micro-demo"
+}
+
+ssh: shape.Ssh = new {
+    user = "root"
+    port = 22
+}
+
+meta = new Dynamic {
+    costNote = "Hetzner cx53: ~€0.047/hr net (~€0.024 for a 30 min build)"
+    purpose = "Disposable vlarge x86 build host"
+
+    // The size and arch the resolver matches on.
+    size = "vlarge"
+    arch = "amd64"
+    provider = "hetzner"
+}

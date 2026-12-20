@@ -1,0 +1,53 @@
+/*
+ * box.pkl — amd64.vlarge.aws (AWS c8i.4xlarge build host).
+ *
+ * A disposable build host: 16 vCPU / 32GB on x86, in London, built to
+ * be rented, used, and destroyed.
+ *
+ * "vlarge" is the size a build wants when the peak needs headroom.
+ * The Talos kernel link step peaks at roughly 16GB, so a 16GB host
+ * sits exactly at that limit — the build either fits, or is killed by
+ * the OOM reaper at the worst possible moment.
+ *
+ * The root volume is 60GB, sized above the published image's ten: the
+ * Talos build wants about thirty gibibytes for the source checkout,
+ * the Go module cache, the buildkit cache and the artefacts.
+ *
+ * Launch:
+ *   cd ~/code/buildbox/boxes/amd64.vlarge.aws
+ *   bf aws launch              # dry-run
+ *   bf aws launch --confirm    # actually launch
+ *
+ * Park:
+ *   bf aws snapshot --stop --create --start --prune 1
+ *   bf aws destroy --confirm
+ *
+ * Unpark:
+ *   bf aws snapshot --reify --confirm
+ */
+
+import "shape.pkl" as shape
+import "../../bashaform/aws/_location/eu-west-2.pkl" as loc
+
+box: shape.HostBox = new {
+    name = "amd64.vlarge.aws"
+    desc = "AWS c8i.4xlarge x86 build host (16 vCPU / 32GB) — disposable"
+    location = loc.eu_west_2
+    instance = shape.c8i_4xlarge_ubuntu_22_04_eu_west_2
+    keyPair = "aws-demo"
+}
+
+ssh: shape.Ssh = new {
+    user = "ubuntu"
+    port = 22
+}
+
+meta = new Dynamic {
+    costNote = "AWS c8i.4xlarge: ~€0.32/hr on demand"
+    purpose = "Disposable vlarge x86 build host"
+
+    // The size and arch the resolver matches on.
+    size = "vlarge"
+    arch = "amd64"
+    provider = "aws"
+}

@@ -65,8 +65,13 @@ result, and clean up.
 │       ├── artefact.sh        what a build produces
 │       └── host.sh            resolving the build host from the env
 ├── boxes/               the build host boxes  (in this repo)
-│   ├── arm.large.hetzner/    cax31 — 8 vCPU / 16GB NVMe, arm
-│   └── arm.large.aws/        c8g.2xlarge — 8 vCPU / 16GB EBS, arm
+│   ├── amd64.large.hetzner/  cx43 — 8 vCPU / 16GB, x86
+│   ├── amd64.vlarge.hetzner/ cx53 — 16 vCPU / 32GB, x86
+│   ├── arm.large.hetzner/    cax31 — 8 vCPU / 16GB, arm
+│   ├── arm.vlarge.hetzner/   cax41 — 16 vCPU / 32GB, arm
+│   ├── amd64.large.aws/      c8i.2xlarge — 8 vCPU / 16GB, x86
+│   ├── amd64.vlarge.aws/     c8i.4xlarge — 16 vCPU / 32GB, x86
+│   └── arm.large.aws/        c8g.2xlarge — 8 vCPU / 16GB, arm
 └── mise/config.toml     the local toolchain
 ```
 
@@ -136,9 +141,9 @@ a host. The build host is resolved from the environment, in this order:
    that shape. The project declares what it needs; the provider comes
    from the project's own config (or `$BB_PROVIDER`).
 
-The default is **one host per size+arch+provider**. The two hosts
-defined today are `arm.large.hetzner` and `arm.large.aws`. Every
-project that wants a large ARM build uses one of them. This is the
+The default is **one host per size+arch+provider**. Seven hosts are
+defined: two sizes (16GB and 32GB), two arches (x86 and arm), on two
+providers. This is the
 cheaper arrangement — one running box rather than one per project — at
 the cost of two projects of the same shape not being able to build at
 the same time. A project that needs to run alongside another declares
@@ -195,7 +200,12 @@ Two build hosts are defined, both large and both ARM:
 
 | Box | Shape | Arch | Spec | Where |
 | --- | --- | --- | --- | --- |
+| `amd64.large.hetzner` | `cx43` | x86 | 8 vCPU / 16GB / 160GB | nbg1 (Nuremberg) |
+| `amd64.vlarge.hetzner` | `cx53` | x86 | 16 vCPU / 32GB / 320GB | nbg1 (Nuremberg) |
 | `arm.large.hetzner` | `cax31` | arm64 | 8 vCPU / 16GB / 160GB | nbg1 (Nuremberg) |
+| `arm.vlarge.hetzner` | `cax41` | arm64 | 16 vCPU / 32GB / 320GB | nbg1 (Nuremberg) |
+| `amd64.large.aws` | `c8i.2xlarge` | x86 | 8 vCPU / 16GB / 40GB | eu-west-2 (London) |
+| `amd64.vlarge.aws` | `c8i.4xlarge` | x86 | 16 vCPU / 32GB / 60GB | eu-west-2 (London) |
 | `arm.large.aws` | `c8g.2xlarge` | arm64 | 8 vCPU / 16GB / 40GB | eu-west-2 (London) |
 
 ```pkl
@@ -241,20 +251,41 @@ at the same footprint. Live prices, net:
 
 | Shape | Arch | vCPU | RAM | €/hr |
 | --- | --- | --- | --- | --- |
-| `cax31` | **arm** | 8 | 16GB | **0.0336** |
-| `cx43` | x86 shared | 8 | 16GB | 0.0256 |
+| `cx43` | x86 shared | 8 | 16GB | **0.0256** |
+| `cax31` | arm | 8 | 16GB | 0.0336 |
 | `cpx42` | x86 dedicated | 8 | 16GB | 0.1114 |
 
-`cax31` is the same 8 vCPU / 16GB as `cpx42` for **30% of the price**.
+`cx43` is the same 8 vCPU / 16GB as `cpx42` for **23% of the price**.
 The plan originally named `cpx42` as the large host — it is the most
 expensive option available, and the mistake was only visible by
-looking at the live price list rather than the catalogue.
+looking at the live price list rather than the catalogue. `cx43` was
+not in bashaform's catalogue either, and had to be added.
+
+At the 32GB tier the ranking flips:
+
+| Shape | Arch | vCPU | RAM | €/hr |
+| --- | --- | --- | --- | --- |
+| `cx53` | x86 shared | 16 | 32GB | **0.0473** |
+| `cax41` | arm | 16 | 32GB | 0.0657 |
+
+So the ARM line is not uniformly the cheaper one. It is close at 16GB
+and dearer at 32GB.
 
 A build host does not care about the instruction set, because the build
 runs in a container whose base image is chosen for the architecture.
 What it does care about is whether the *project's* build is
 architecture-portable. Go, Rust and C toolchains are all first-class on
 arm64; a project depending on a prebuilt x86 binary is not.
+
+### Why two sizes
+
+16GB is exactly the peak of the Talos kernel link step, with no
+margin — the build either fits, or is killed by the OOM reaper at the
+worst possible moment. The buildkit container sets no memory limit of
+its own, so the host's RAM is the whole budget.
+
+`vlarge` is 32GB. For a thirty minute build the difference is about
+two cents, and it removes the failure mode.
 
 ### The available shapes
 

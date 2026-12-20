@@ -5,31 +5,75 @@ bashaform uses for every box in the estate. `bf <provider> launch`
 reads one and creates the server; buildbox does not know anything
 about Hetzner or AWS beyond what bashaform already knows.
 
-The naming is `<arch>.<size>.<provider>`.
+The naming is `<arch>.<size>.<provider>`:
 
-| Box | Shape | Spec | Where |
-| --- | --- | --- | --- |
-| `arm.large.hetzner` | `cax31` | 8 vCPU / 16GB / 160GB, arm64 | nbg1 (Nuremberg) |
-| `arm.large.aws` | `c8g.2xlarge` | 8 vCPU / 16GB / 40GB, arm64 | eu-west-2 (London) |
+- **arch** — `amd64` or `arm`
+- **size** — `large` (16GB) or `vlarge` (32GB)
+
+| Box | Shape | Arch | vCPU | RAM | €/hr |
+| --- | --- | --- | --- | --- | --- |
+| `amd64.large.hetzner` | `cx43` | x86 | 8 | 16GB | 0.026 |
+| `amd64.vlarge.hetzner` | `cx53` | x86 | 16 | 32GB | 0.047 |
+| `arm.large.hetzner` | `cax31` | arm | 8 | 16GB | 0.034 |
+| `arm.vlarge.hetzner` | `cax41` | arm | 16 | 32GB | 0.066 |
+| `amd64.large.aws` | `c8i.2xlarge` | x86 | 8 | 16GB | ~0.16 |
+| `amd64.vlarge.aws` | `c8i.4xlarge` | x86 | 16 | 32GB | ~0.32 |
+| `arm.large.aws` | `c8g.2xlarge` | arm | 8 | 16GB | ~0.11 |
+
+Hetzner prices are net per hour; AWS prices are on-demand. A thirty
+minute build on the cheapest host is about a cent and a half.
 
 ## Why ARM
 
-Hetzner's ARM line is much cheaper than its dedicated x86 line at the
-same footprint. Live prices, net:
+The arch is in the name because it is a choice worth making, and the
+pricing says which way to lean at each size.
+
+At 16GB the ARM shape is barely dearer than the x86 one, and much
+cheaper than the dedicated-CPU x86 line:
 
 | Shape | Arch | vCPU | RAM | €/hr |
 | --- | --- | --- | --- | --- |
-| `cax31` | **arm** | 8 | 16GB | **0.0336** |
-| `cx43` | x86 shared | 8 | 16GB | 0.0256 |
-| `cpx42` | x86 dedicated | 8 | 16GB | 0.1114 |
+| `cx43` | x86 shared | 8 | 16GB | 0.026 |
+| `cax31` | **arm** | 8 | 16GB | 0.034 |
+| `cpx42` | x86 dedicated | 8 | 16GB | 0.111 |
 
-`cax31` is the same 8 vCPU / 16GB as `cpx42` for 30% of the price.
+At 32GB it flips — the x86 shape is the cheaper one:
+
+| Shape | Arch | vCPU | RAM | €/hr |
+| --- | --- | --- | --- | --- |
+| `cx53` | x86 shared | 16 | 32GB | 0.047 |
+| `cax41` | arm | 16 | 32GB | 0.066 |
 
 A build host does not care about the instruction set — the build runs
 in a container whose base image is chosen for the architecture. What
 cares is whether the *project's* build is architecture-portable. A
-project depending on a prebuilt x86 binary does not belong on these
+project depending on a prebuilt x86 binary does not belong on the ARM
 hosts.
+
+## Why two sizes
+
+16GB is exactly the peak of the Talos kernel link step, with no
+margin — the build either fits, or is killed by the OOM reaper at the
+worst possible moment. The buildkit container has no memory limit of
+its own, so the host's RAM is the whole budget.
+
+`vlarge` is 32GB, which leaves headroom. For a thirty minute build
+the difference is about two cents, and it removes the failure mode.
+
+## The instance shapes
+
+The shapes live in bashaform's catalogue, not here:
+
+```
+bashaform/hetzner/_instance/{cx43,cx53,cax31,cax41}.ubuntu-24.04.pkl
+bashaform/aws/_instance/c8i.2xlarge,c8i.4xlarge,c8g.2xlarge...
+```
+
+The AWS entries pin an **x86** AMI or an **arm64** AMI separately. An
+AMI of one architecture cannot boot an instance of the other, so each
+shape carries its own. The catalogue also holds `cpx11`, `cpx12`,
+`cpx42` and `cx23`, which are not build hosts but are the sizes a
+smaller project might want.
 
 ## `.box.json` is committed, and it is derived
 
@@ -50,16 +94,43 @@ about why this is different:
 - **It can drift.** It is a derived file, so it disagrees with
   `box.pkl` the moment either changes, and nothing errors.
 
+It carries a `generated` block with a content hash of `box.pkl` and
+`shape.pkl`, so a consumer can tell whether it still matches them:
+
+```json
+"generated": { "sources": "6887e1af8436faf48322f4c1d5271092a2885b2..." }
+```
+
+The hash is content, not a timestamp, because git does not preserve
+mtimes: a checkout sets them to the moment of the checkout, so a file
+committed with a 2020 date has today's mtime in a fresh clone. An
+mtime stamp would report every box stale in every fresh clone, which
+is the same as having no check at all. A content hash survives
+checkout, branch switch and re-clone unchanged.
+
 **When you change `box.pkl`, regenerate it:**
 
 ```bash
 cd boxes/arm.large.hetzner && bf hetzner box
-cd boxes/arm.large.aws     && bf aws box
+cd boxes/amd64.large.aws  && bf aws box
 ```
 
-Both commands rewrite `.box.json` in place. The check is cheap: the
-file is regenerated exactly, so a diff after a `box.pkl` change should
-be empty if nothing resolved differently.
+Both commands rewrite `.box.json` in place. The regeneration is
+idempotent — a second run produces no diff.
+
+## Running without pkl
+
+Because the resolved model is committed, a box can be read without
+the pkl toolchain. `read_box` falls back to `.box.json` when pkl is
+not on `PATH`, and warns if the model no longer matches its sources.
+
+That is what makes a pipeline possible: it needs `jq` and `shasum`,
+not a config language.
+
+```bash
+# a PATH with jq but no pkl
+bf hetzner launch    # reads the committed model
+```
 
 ## What is not here
 
