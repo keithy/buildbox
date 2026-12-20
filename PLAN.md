@@ -218,12 +218,13 @@ box: shape.HostBox = new {
     desc = "Hetzner cax31 ARM build host (8 vCPU / 16GB) — disposable"
     location = loc.nbg1
     instance = shape.cax31_ubuntu_24_04
-    sshKeyName = "micro-demo"
 }
 
 ssh: shape.Ssh = new {
     user = "root"
     port = 22
+    keyName = "buildbox-key"              // the name the cloud knows it by
+    keyFile = "~/.ssh/buildbox-key.pem"   // the private half, here
 }
 
 meta = new Dynamic {
@@ -331,6 +332,34 @@ dry-run: aws ec2 run-instances '--instance-type' 'c8g.2xlarge'
 
 Everything resolved: the shape, the region, the AMI, the subnet by its
 name tag, the key pair, and the root volume size.
+
+### The key
+
+A build host needs a key, and the key has two halves in two places:
+the public half is in the cloud account under a name, the private half
+is a file on the machine.
+
+Both halves come from the Ssh orthogonal, as two fields:
+
+```pkl
+ssh: shape.Ssh = new {
+    keyName = "buildbox-key"              // the cloud-side name
+    keyFile = "~/.ssh/buildbox-key.pem"   // the local-side file
+}
+```
+
+`keyName` is one field across providers — on Hetzner the ssh-key
+label, on AWS the EC2 key-pair name — so a box does not have to know
+which vocabulary its provider uses.
+
+The key is named **`buildbox-key`**, the same in every cloud. Hetzner
+will not let one public key have two names (*"SSH key not unique"*),
+so the key is named once per cloud account and every build host in
+that account shares it.
+
+The key lives on the box rather than on the instance shape, because a
+shape describes hardware and two boxes on the same shape may use
+different keys. See `boxes/KEYS.md` for how to provide one.
 
 ### The lifecycle
 
@@ -905,10 +934,9 @@ What is missing, or thin:
 
 4. **The example boxes are stale.** `examples-hc/*/box.pkl` import
    `_location/hel1.pkl`, which no longer exists — the locations were
-   consolidated into `_location/locations.pkl`. The `.box.json` caches
-   also say `sshKeyName: "aws-demo"` where the catalogue says
-   `"micro-demo"`. buildbox's own boxes should be written against the
-   current tree, not copied from the examples.
+   consolidated into `_location/locations.pkl`. buildbox's own boxes
+   should be written against the current tree, not copied from the
+   examples.
 
 ## The test scenario: raw upstream Talos
 

@@ -35,8 +35,8 @@
     "user": "ubuntu",
     "port": 22,
     "config_host": "amd64.large.aws",
-    "keyName": "aws-demo",
-    "keyFile": "~/.ssh/aws-demo.pem"
+    "keyName": "buildbox-key",
+    "keyFile": "~/.ssh/buildbox-key.pem"
   },
   "probe": {
     "enable": true,
@@ -54,6 +54,6 @@
     "provider": "aws"
   },
   "generated": {
-    "sources": "5358aca56645a702508784beb4652ea3a86cd516d599cf2473ad976637963c28"
+    "sources": "d53073624f7fb29289314622bff41ae29bb314ebfd2673265c04e18355aa1630"
   }
 }

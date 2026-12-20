@@ -27,8 +27,8 @@
     "user": "root",
     "port": 22,
     "config_host": "amd64.vlarge.hetzner",
-    "keyName": "micro-demo",
-    "keyFile": "~/.ssh/aws-demo.pem"
+    "keyName": "buildbox-key",
+    "keyFile": "~/.ssh/buildbox-key.pem"
   },
   "probe": {
     "enable": true,
@@ -46,6 +46,6 @@
     "provider": "hetzner"
   },
   "generated": {
-    "sources": "8728cd661de17d74cc02398eaf38724a5ed15232ab9512df2b27f65948b284d7"
+    "sources": "a9fffba2eb99f069f43c04516d9535ebeba8307c10a4d48a3d1611024e6fb6a0"
   }
 }

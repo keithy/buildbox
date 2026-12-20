@@ -40,9 +40,9 @@ box: shape.HostBox = new {
 }
 
 ssh: shape.Ssh = new {
-    keyName = "micro-demo"
+    keyName = "buildbox-key"
     user = "root"
-    keyFile = "~/.ssh/aws-demo.pem"
+    keyFile = "~/.ssh/buildbox-key.pem"
     port = 22
 }
 

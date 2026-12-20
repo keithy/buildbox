@@ -120,13 +120,17 @@ idempotent — a second run produces no diff.
 
 ## The keys
 
+See **[KEYS.md](./KEYS.md)** for how to provide a key and what to name
+it. In short: the key is called `buildbox-key` in every cloud, and the
+private half is `~/.ssh/buildbox-key.pem`.
+
 A box says which key it uses, in the Ssh orthogonal:
 
 ```pkl
 ssh: shape.Ssh = new {
     user = "root"
-    keyName = "micro-demo"              # the name the cloud knows it by
-    keyFile = "~/.ssh/aws-demo.pem"     # the private half, on this machine
+    keyName = "buildbox-key"              # the name the cloud knows it by
+    keyFile = "~/.ssh/buildbox-key.pem"   # the private half, on this machine
 }
 ```
 
@@ -134,6 +138,10 @@ ssh: shape.Ssh = new {
 label, on AWS the EC2 key-pair name. The cloud-side name and the
 local-side file are usually *different* — the cloud's is the
 account's label for the key, the local one is a file.
+
+Hetzner will not let one public key have two names, so the key is
+named once per cloud account and every build host in that account
+shares it.
 
 The key name belongs on the box, not on the instance shape. A shape
 describes hardware, and two boxes on the same shape may use different

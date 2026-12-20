@@ -27,7 +27,7 @@
  */
 
 import "shape.pkl" as shape
-import "../../bashaform/aws/_location/eu-west-2.pkl" as loc
+import "../../bashaform/aws/_location/europe.pkl" as loc
 
 box: shape.HostBox = new {
     name = "amd64.vlarge.aws"
@@ -37,9 +37,9 @@ box: shape.HostBox = new {
 }
 
 ssh: shape.Ssh = new {
-    keyName = "aws-demo"
+    keyName = "buildbox-key"
     user = "ubuntu"
-    keyFile = "~/.ssh/aws-demo.pem"
+    keyFile = "~/.ssh/buildbox-key.pem"
     port = 22
 }
 
