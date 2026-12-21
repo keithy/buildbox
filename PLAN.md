@@ -31,8 +31,8 @@ sync for live-editing the source on the host, a `setup.sh` and a
   is `micro.hetzner`, not a build host.
 - The build host is long-lived. Nothing destroys it, so a forgotten
   build host is a bill that keeps arriving.
-- The sync is manual and per-project. `sensible sync` works, but it is
-  invoked by hand and named per host, so it does not generalise to
+- The sync is manual and per-project. The mutagen session works, but it
+  is invoked by hand and named per host, so it does not generalise to
   several projects on one host.
 
 buildbox takes the provider out of the project, and the host out of the
@@ -46,24 +46,40 @@ result, and clean up.
 ~/code/buildbox/
 ├── bb                   the dispatcher (groan framework)
 ├── bb.conf              its configuration
-├── commands/            bb's own sub-commands
+├── commands/            bb's own commands
 │   ├── build.cmd.sh         the whole lifecycle
 │   ├── rent.cmd.sh          create the build host
 │   ├── release.cmd.sh       destroy the build host
-│   ├── sync.cmd.sh          the mutagen session for a host
-│   ├── verify.cmd.sh        confirm the artefact arrived and is intact
 │   ├── status.cmd.sh        where is the build now
-│   ├── hosts.cmd.sh         the known build hosts
-│   └── setup.sub.setup-tool.cmd.sh   `bb setup` -> ./setup-tool
+│   ├── host-select.cmd.sh   choose the build host, write the config
+│   ├── setup.sub.setup-tool.cmd.sh   `bb setup` -> ./setup-tool
+│   ├── bashaform.sub.bashaform.cmd.sh  `bb bashaform` -> ./bashaform
+│   ├── remote.sub.remote-tool.cmd.sh  `bb remote` -> ./remote-tool
+│   └── prep.sub.prep-tool.cmd.sh       `bb prep` -> ./prep-tool
 ├── setup-tool/          the setup sub-suite  (vendored)
 │   ├── setup-tool.conf
 │   └── commands/            the seven setup-tool commands
+├── prep-tool/           the build environment
+│   ├── prep                 the sub-suite dispatcher (groan framework)
+│   ├── prep-tool.conf
+│   ├── lib/
+│   │   └── project.sh        what kind of project is this?
+│   ├── types/                one mise config per project type
+│   │   ├── go.toml           rust.toml     node.toml
+│   │   ├── python.toml       nim.toml      zig.toml
+│   │   └── nix.toml          base.toml
+│   └── commands/
+│       └── _default.cmd.sh   the prep, and --print for the script
+├── remote-tool/         the build host  (vendored, simplified)
+│   ├── remote                the sub-suite dispatcher (groan framework)
+│   ├── remote-tool.conf
+│   ├── lib/
+│   │   └── host.sh           the box-model adapter
+│   └── commands/
+│       ├── sync.cmd.sh          the mutagen session with the host
+│       ├── exec.cmd.sh          run a command on the host
+│       └── test.cmd.sh          check the host answers ssh
 ├── bashaform/           the providers and the box model  (submodule)
-├── buildbox-tool/       the generic build machinery
-│   └── lib/
-│       ├── provider.sh        the provider-neutral interface
-│       ├── artefact.sh        what a build produces
-│       └── host.sh            resolving the build host from the env
 ├── boxes/               the build host boxes  (in this repo)
 │   ├── amd64.large.hetzner/  cx43 — 8 vCPU / 16GB, x86
 │   ├── amd64.vlarge.hetzner/ cx53 — 16 vCPU / 32GB, x86
@@ -74,6 +90,12 @@ result, and clean up.
 │   └── arm.large.aws/        c8g.2xlarge — 8 vCPU / 16GB, arm
 └── mise/config.toml     the local toolchain
 ```
+
+**One flat command and one sub-suite.** `bb host-select` chooses the
+host: with no box named it lists them, with one named it resolves it
+and writes the configuration. `bb remote` then reaches the host that
+was chosen — the mutagen session, a command, a reachability check.
+The seam between them is the configuration `host-select` writes.
 
 **No project directories live here.** The project is elsewhere and
 borrows the tool, so this tree holds only the tool: the dispatcher, the
@@ -149,7 +171,7 @@ the cost of two projects of the same shape not being able to build at
 the same time. A project that needs to run alongside another declares
 its own `BB_HOST` and gets its own box.
 
-The resolution ends with `cd boxes/$BB_HOST && bf <provider> launch
+The resolution ends with `cd boxes/$BB_HOST && bb bashaform launch
 --confirm`, and everything about the cloud comes from bashaform, not
 from buildbox.
 
@@ -176,20 +198,22 @@ by the build, not by the operator remembering.
 
 ### The provider-neutral interface
 
-bashaform already owns the provider vocabulary. `bf hetzner launch`,
-`bf aws launch`, `bf oci launch` each read a `box.pkl` and speak their
-own cloud's dialect. A build host is just a box, so buildbox builds one
-with bashaform and reuses all of it.
+bashaform already owns the provider vocabulary, and it already speaks it
+provider-neutrally: `bb bashaform launch` reads the box, takes the
+provider out of it, and dispatches to that provider's own launch. The
+same is true of `bb bashaform action` — `--terminate` is the destroy,
+spelled the same way for every provider. A build host is just a box,
+so buildbox builds one with bashaform and reuses all of it.
 
 | Question | Answer |
 | --- | --- |
-| Which provider? | `bf <provider> launch --confirm` |
+| Which provider? | `bb bashaform launch --confirm` |
 | Which shape? | the box's `instance` entry in the catalogue |
 | How do I get in? | the box's `ssh` orthogonal and `box.ssh_config` |
 | What does the build need installed? | the project's own `setup.sh` |
 | How do I run the build? | the project's own `build.sh` |
 | Where does the artefact land? | the project's declared output path |
-| How do I clean up? | `bf <provider> destroy --confirm` |
+| How do I clean up? | `bb bashaform action --terminate --confirm` |
 
 ### The build host is a box
 
@@ -319,14 +343,14 @@ drift from the estate's.
 Both boxes were verified against bashaform's real launch path, dry-run:
 
 ```
-$ cd boxes/arm.large.hetzner && bf hetzner launch
+$ cd boxes/arm.large.hetzner && bb bashaform launch
 dry-run: hcloud server create '--name' 'arm.large.hetzner' '--type' 'cax31'
-         '--image' 'ubuntu-24.04' '--location' 'nbg1' '--ssh-key' '130245258'
+         '--image' 'ubuntu-24.04' '--location' 'nbg1' '--ssh-key' '134141507'
 
-$ cd boxes/arm.large.aws && bf aws launch
-dry-run: aws ec2 run-instances '--instance-type' 'c8g.2xlarge'
+$ cd boxes/amd64.large.aws && bb bashaform launch
+dry-run: aws ec2 run-instances '--instance-type' 'c8i.2xlarge'
          '--image-id' 'ami-0c673e387f09ed29b' '--subnet-id' 'subnet-004afdcc41afe537c'
-         '--key-name' 'aws-demo' '--block-device-mappings' '...VolumeSize=40}'
+         '--key-name' 'buildbox-key' '--block-device-mappings' '...VolumeSize=40}'
          '--region' 'eu-west-2' '--placement' 'AvailabilityZone=eu-west-2a'
 ```
 
@@ -366,21 +390,20 @@ different keys. See `boxes/KEYS.md` for how to provide one.
 ```
   bb build
        │
-       ├─ 1. rent      bf <provider> launch --confirm
-       ├─ 2. wait     bf update-ip      (the box gets an address)
-       ├─ 3. sync     mutagen sync create  (the tree goes out and comes back)
-       ├─ 4. prepare  ssh <host> 'bash setup.sh'
-       ├─ 5. build    ssh <host> 'bash build.sh'
-       ├─ 6. verify   the artefact has arrived and matches its checksum
-       ├─ 7. release  bf <provider> destroy --confirm   (unless --keep/--park)
-       └─ 8. report   what was built, where it is, what it cost
+       ├─ 1. rent      bb bashaform launch --confirm
+       ├─ 2. wait      bb remote test --wait      (the host answers ssh)
+       ├─ 3. sync      mutagen sync create  (the tree goes out and comes back)
+       ├─ 4. prep      bb prep --print | ssh host 'bash -s'   (the toolchain)
+       ├─ 5. build     ssh host 'mise run build'  (in tmux; survives an ssh drop)
+       ├─ 6. release  bb bashaform action --terminate --confirm   (unless --keep/--park)
+       └─ 7. report   what was built, where it is, what it cost
 ```
 
 The sync is started before the build, not after: the session carries
 the source out and the artefacts home, and it is the same session
 throughout.
 
-Step 7 is not optional and not best-effort. A build host that is not
+Step 6 is not optional and not best-effort. A build host that is not
 destroyed is a bill that keeps arriving, so the release runs even when
 the build failed — the failure and the cleanup are both reported. With
 `--keep` or `--park` the release becomes a park or a no-op, and the
@@ -390,14 +413,19 @@ The session is torn down with the host. A two-way session outliving a
 destroyed box fails on every scan, so the release terminates the
 session before the box goes.
 
+The build runs in a tmux session and reports its status through a
+file, so that a dropped ssh does not kill a thirty-minute build and
+so that the build's exit status is known even though the ssh that
+started it has long since returned.
+
 ### The host's address
 
 bashaform's Hetzner provider does not record the launched IP locally;
 it reads it from the API on demand. The local record is the box's
-`box.ssh_config`, and `bf update-ip` writes the address into it:
+`box.ssh_config`, and `bb bashaform update-ip` writes the address into it:
 
 ```bash
-cd boxes/arm.large.hetzner && bf update-ip
+cd boxes/arm.large.hetzner && bb bashaform update-ip
 ```
 
 This rewrites the `HostName` line of every `*.ssh_config` in the box
@@ -433,10 +461,10 @@ The user asked for mutagen to sync the build inputs and outputs on and
 off the remote host.
 
 `talos-build` already does both, and does them with **one session**.
-`sensible sync` creates:
+`bb remote sync` creates:
 
 ```bash
-mutagen sync create --name sensible-build --mode two-way-resolved \
+mutagen sync create --name buildbox-<project>-<host> --mode two-way-resolved \
   --watch-mode portable --ignore '.git,node_modules,*.tmp' \
   <repo>/ root@build:/root/talos-build/
 ```
@@ -798,6 +826,62 @@ someone else's repository, so the check has to be the tool's.
 
 The parts that are not project-specific.
 
+### The prep sub-suite
+
+A build host is a bare cloud image. Before a project can be built on
+it, the host needs the project's toolchain — and the project may not
+say what that is, because a project that has never heard of buildbox
+certainly has no mise config.
+
+So buildbox supplies one.
+
+The sub-suite is `bb prep`, and it works in three steps:
+
+1. install mise on the host
+2. write the project's **type's** mise config to `/etc/mise/config.toml`
+3. run `mise install` in the project
+
+Step 2 is the interesting one. The system config is mise's
+**lowest-precedence tier**, and mise merges `[tools]` per tool and
+`[tasks]` per task name. So a project with its own `mise.toml` layers
+over the type's config: the project's entry for a tool replaces the
+type's entry for that tool, and the project's `build` task replaces
+the type's. **The project always wins.**
+
+The type is worked out from the project — a `go.mod` means Go, a
+`Cargo.toml` means Rust, a `flake.nix` means Nix — and from the
+project's own mise config, which names the tools directly and is the
+better answer.
+
+The types are in `prep-tool/types/`, one TOML file each:
+
+| Type | Marker | Tools | Build task |
+| --- | --- | --- | --- |
+| `go` | `go.mod` | `go = "latest"` | `go build ./...` |
+| `rust` | `Cargo.toml` | `rust = "latest"` | `cargo build --release` |
+| `node` | `package.json` | `node = "lts"` | `npm run build` |
+| `python` | `pyproject.toml` | `python = "latest"` | `python -m build` |
+| `nim` | `nimble.toml` | `nim = "latest"` | `nimble build` |
+| `zig` | `build.zig` | `zig = "latest"` | `zig build` |
+| `nix` | `flake.nix` | — | `nix build` |
+| `base` | — | — | `make` |
+
+Nix has no tools entry because **mise has no `nix` in its tool
+registry** — Nix is a system package, not a mise tool. The prep
+installs it from the official installer instead, the same way the
+estate's `nixos install nix` does: refuse on NixOS, skip when it is
+already there, verify afterwards.
+
+The versions are not pinned. "latest" and "lts" are the fallback for
+a project that does not say; a project that says — a `go.mod`, a
+`package.json` "engines" field, a `rust-toolchain.toml` — gets what it
+asked for, because a guess about a compiler version is a wrong build.
+
+The prep script is **self-contained**. The build host has the
+project's tree and nothing else, so the script that prepares it is
+generated locally (`bb prep --print`) and sent over ssh with the
+type's config inlined.
+
 ### `buildbox-tool/lib/provider.sh`
 
 The one interface buildbox asks of a provider. bashaform implements it
@@ -811,7 +895,7 @@ provider_destroy  <box>          # destroy it
 provider_cost     <box> <hours>  # rough cost
 ```
 
-### `buildbox-tool/lib/host.sh`
+### `remote-tool/lib/host.sh`
 
 Resolving which host to build on, and in what state it is.
 
@@ -820,6 +904,24 @@ host_resolve       <project>     # -> box name, from $BB_HOST / mise / conventio
 host_state         <box>         # -> running | parked | absent
 host_wait_ssh      <box>         # wait until ssh answers
 ```
+
+The adapter that does this is `remote-tool/lib/host.sh`. It reads a
+box and writes the remote configuration the `remote` sub-suite reads:
+
+```bash
+REMOTE_TARGET='root@<host>:<path>'   # the host and the remote path
+REMOTE_LOCAL_DIR='<project dir>'      # the local end of the session
+REMOTE_SESSION='buildbox-<proj>-<host>'
+```
+
+It is written into `config/default.conf` rather than exported, because
+the sub-suite's commands run in a process of their own and the
+framework sources conf files into the dispatcher that owns them.
+
+The target is the box's *name*, not its address: the address lives in
+the box's `ssh_config`, which `bb bashaform update-ip` rewrites when the
+instance gets one, and ssh resolves the name through `~/.ssh/config`.
+Nothing in the remote half needs to know an IP.
 
 ### `buildbox-tool/lib/artefact.sh`
 
@@ -834,16 +936,29 @@ artefact_verify  <local-path>             # the project's checksum, if it has on
 
 | Command | What it does |
 | --- | --- |
-| `bb build` | the whole lifecycle: rent, sync, build, verify, release |
+| `bb build` | the whole lifecycle: rent, sync, prep, build, release |
 | `bb build --follow` | the same, tailing the build log |
 | `bb build --keep` | leave the host running for the next build |
 | `bb build --park` | snapshot the host and stop it, to be reified later |
 | `bb rent` | just create the build host, and leave it |
 | `bb release` | destroy the build host |
-| `bb sync` | start or stop the mutagen session for a host |
+| `bb host-select` | choose the build host: list them, or resolve one |
+| `bb prep` | prepare a build host for this project |
+| `bb remote sync` | start or stop the mutagen session with the host |
+| `bb remote exec` | run a command on the build host |
+| `bb remote test` | check the build host answers ssh |
 | `bb status` | where is the build: rented, running, built, released |
-| `bb hosts` | the build hosts, and what they are doing |
 | `bb setup` | install `bb` itself (the setup-tool sub-suite) |
+
+The split is by concern, not by accident. The flat commands choose and
+rent; `remote` reaches the host that was chosen — it syncs with it and
+runs things on it. The seam between them is the remote configuration:
+`bb host-select` translates a box into `REMOTE_TARGET`, and
+`bb remote` reads it.
+
+Neither half mentions a cloud, and neither half mentions a project:
+the box is a disposable thing to be rented and destroyed, and the
+project is whatever tree the session was pointed at.
 
 ### The commands and the model
 
@@ -905,18 +1020,44 @@ provider layer. What is already there:
 
 | Need | bashaform has |
 | --- | --- |
-| launch a host | `bf <provider> launch --confirm` |
-| the host's address | `bf <provider> action --ip`, and `bf update-ip` |
+| launch a host | `bb bashaform launch --confirm` |
+| the host's address | `bb bashaform action --ip`, and `bb bashaform update-ip` |
 | ssh into it | the box's `ssh` orthogonal, and `box.ssh_config` |
-| stop and destroy it | `bf <provider> action --terminate` / `destroy --confirm` |
+| stop and destroy it | `bb bashaform action --terminate` / `destroy --confirm` |
 | describe a host | the box model — `box.pkl`, `shape.pkl`, the `_instance` catalogue |
-| keep it as a box | `bf <provider> snapshot --create` |
+| keep it as a box | `bb bashaform <provider> snapshot --create` |
+
+### How buildbox reaches bashaform
+
+As a **sub-suite**, not by shelling out. `bb` is byte-identical to
+`bf`, and the estate already embeds bashaform into another groan
+tool — `angel bashaform` — with one line:
+
+```bash
+g_subTool "${my_dir}/../bashaform" bashaform
+```
+
+bashaform's own provider dispatchers say why this works:
+
+> *"embedding bashaform as a sub-suite of another groan tool works
+> without any cross-process state"*
+
+So `bb bashaform hetzner launch` runs in bb's process, sharing bb's
+configuration and bb's environment. Nothing is spawned, and there is
+no second config to keep in sync.
+
+**The bashaform used is the submodule, not the estate's.** The
+estate's `bf.conf` points `PICKLELIB` at
+`$ANGEL/bashaform/picklebox/lib.sh` — the estate's box model.
+Reaching the estate's copy would read the estate's boxes instead of
+buildbox's own, which is a confusion this repository already paid for
+once. The submodule is there precisely so that `bb` reads its own.
 
 What is missing, or thin:
 
 1. **Launch is not idempotent.** `launch.cmd.sh` says so in its own
    header: running it twice leaves two servers, both billing. buildbox
-   must check `bf hetzner status` before launching, and must handle
+   must check `bb bashaform hetzner status` before launching, and must handle
    the "a server with this name already exists" case as *use the
    existing one* rather than as an error.
 

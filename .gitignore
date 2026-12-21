@@ -33,5 +33,30 @@ _build.log
 .mutagen.*.yml
 .mutagen.*.yml.lock
 
+# The generated host configuration.
+#
+# `bb host-select` writes config/default.conf: the flat host form
+# the remote sub-suite reads, translated from the box model. It is
+# runtime state — it names the project being built and the host it is
+# being built on, neither of which belongs in version control.
+#
+# It is regenerated, never edited. See remote-tool/lib/host.sh.
+config/default.conf
+
+# The local mise configuration.
+#
+# mise/config.local.toml is where the credentials live: it points at
+# the SOPS-encrypted secrets file, and mise's `_.file` follows it so
+# that the provider CLIs (hcloud, aws) find their tokens in the
+# environment.
+#
+# It is the estate's convention — ~/angelbox/.gitignore ignores
+# mise.local.toml for the same reason — and it names a path that
+# differs per machine, so it cannot be committed usefully.
+#
+# The tools themselves are in mise/config.toml, which is committed.
+mise/config.local.toml
+mise.local.toml
+
 # Probe mirror dir, generated in a box dir by `angel probe`
 (probed)

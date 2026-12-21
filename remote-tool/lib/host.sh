@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# remote-tool/lib/host.sh — resolve a build host from the box model.
+#
+# The remote sub-suite needs to know two things: where the host is,
+# and what is synced to it. buildbox's hosts are boxes — the same
+# box.pkl model every box in the estate uses — and a box carries
+# more than that: a provider, a shape, a key, an address that is
+# only known once the instance is running.
+#
+# So this file is the adapter. It reads a box and writes the small
+# configuration the remote sub-suite consumes:
+#
+#   REMOTE_TARGET      'root@<host>:<path>' — the ssh target and the
+#                      remote directory, in one value
+#   REMOTE_LOCAL_DIR   the project's directory — the local end of the
+#                      mutagen session
+#   REMOTE_SESSION     the session's name
+#
+# It is written into config/default.conf, which the framework sources
+# into its own process. The conf file, not the environment, is the
+# delivery mechanism: the sub-suite's commands run in a process of
+# their own, and the framework sources conf files into the dispatcher
+# that owns them.
+#
+# Two facts make the small form possible:
+#
+#   * The ssh target is the box's config_host (its name), not its IP.
+#     The address lives in the box's ssh_config, which `bf update-ip`
+#     rewrites when the instance gets one. ssh resolves the name
+#     through ~/.ssh/config, so nothing here needs an IP.
+#
+#   * The remote path is derived, not configured: the project is
+#     synced to /root/<project>/ on the host, so the remote follows
+#     the project.
+
+# The remote directory the project is synced to on the build host.
+#
+# The build host is disposable and root-owned, so the project goes
+# under root's home rather than into a system path. The name is the
+# project's directory name, which is what makes two projects sharing
+# one host distinguishable — and why the sync session is named per
+# project for the same reason.
+BUILDBOX_REMOTE_BASE="${BUILDBOX_REMOTE_BASE:-/root}"
+
+# Where the generated host configuration is written.
+#
+# ${g_dir}/config is where the framework looks for a config file
+# (g_config_file_locations), so a file written here is found and
+# sourced by name.
+BUILDBOX_CONFIG_DIR="${BUILDBOX_CONFIG_DIR:-${g_dir:-.}/config}"
+
+# buildbox_host_project_dir() — the remote path for a project.
+#
+# Usage:
+#   remote_dir="$(buildbox_host_project_dir "$project_dir")"
+#
+# The basename of the project directory, under BUILDBOX_REMOTE_BASE.
+buildbox_host_project_dir ()
+{
+    local project_dir="$1"
+    local name="${project_dir##*/}"
+
+    # A trailing slash would make the basename empty. The project
+    # root is the directory, so strip it before taking the name.
+    while [[ "$name" == */ ]]; do
+        name="${name%/}"
+    done
+    [[ -z "$name" ]] && name="project"
+
+    printf '%s/%s' "$BUILDBOX_REMOTE_BASE" "$name"
+}
+
+# buildbox_host_ssh_target() — the ssh target for a box.
+#
+# Usage:
+#   target="$(buildbox_host_ssh_target "$box_json")"
+#
+# The config_host is the ssh_config Host pattern; the user comes off
+# the Ssh orthogonal. Both are in the resolved model, so no pkl is
+# needed to read them — the committed .box.json is enough.
+buildbox_host_ssh_target ()
+{
+    local box_json="$1"
+
+    local host user
+    host="$(jq -r '.ssh.config_host // empty' "$box_json" 2>/dev/null)"
+    [[ -z "$host" ]] && host="$(jq -r '.box.name // empty' "$box_json" 2>/dev/null)"
+    user="$(jq -r '.ssh.user // empty' "$box_json" 2>/dev/null)"
+
+    [[ -z "$host" ]] && return 1
+
+    # An empty user defers to ~/.ssh/config, which is the right
+    # answer — so the target carries no user prefix at all.
+    if [[ -z "$user" ]]; then
+        printf '%s' "$host"
+    else
+        printf '%s@%s' "$user" "$host"
+    fi
+}
+
+# buildbox_host_write_config() — write the remote configuration for a
+# box and a project.
+#
+# Usage:
+#   buildbox_host_write_config "$box_json" "$project_dir"
+#
+# Writes ${BUILDBOX_CONFIG_DIR}/default.conf.
+#
+# The name matters. The framework reads configuration in layers, and
+# the layer that fits a generated file is the Config layer: it looks
+# for "${CONFIG:-default}.conf" in ${g_dir}/config and sources it
+# after the hand-written conf, so a generated file overrides the
+# hand-written defaults rather than competing with them.
+#
+# A build host is disposable and there is only ever one, so the
+# configuration is three values rather than a list of hosts: where
+# the host is, what is synced to it, and what the session is called.
+buildbox_host_write_config ()
+{
+    local box_json="$1" project_dir="$2"
+
+    local host ssh_target remote project_name
+    host="$(jq -r '.box.name // empty' "$box_json" 2>/dev/null)"
+    [[ -z "$host" ]] && return 1
+
+    ssh_target="$(buildbox_host_ssh_target "$box_json")" || return 1
+    remote="$(buildbox_host_project_dir "$project_dir")"
+    project_name="${project_dir##*/}"
+    while [[ "$project_name" == */ ]]; do
+        project_name="${project_name%/}"
+    done
+    [[ -z "$project_name" ]] && project_name="project"
+
+    mkdir -p "$BUILDBOX_CONFIG_DIR" || return 1
+
+    local conf="${BUILDBOX_CONFIG_DIR}/default.conf"
+    cat > "$conf" <<EOF
+# default.conf — generated by buildbox from the box model.
+#
+# The remote configuration, translated from the box model. It is
+# regenerated by 'bb host-select', not edited.
+#
+# The host:      ${host}
+# The project:   ${project_dir}
+# The ssh:       ${ssh_target}
+# The remote:    ${remote}
+
+# Where the host is and what is synced to it, as one value.
+REMOTE_TARGET='${ssh_target}:${remote}'
+
+# The local end of the session: the project's directory. This is the
+# payload — it is not the tool's own directory.
+REMOTE_LOCAL_DIR='${project_dir}'
+
+# The session's name. It carries the project and the host, so two
+# projects sharing a host do not collide.
+REMOTE_SESSION='buildbox-${project_name}-${host}'
+EOF
+
+    printf '%s' "$conf"
+    return 0
+}

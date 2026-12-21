@@ -1,0 +1,11 @@
+# The Nim project type's mise config.
+#
+# Written to /etc/mise/config.toml on the build host. A project with
+# its own mise.toml layers over this one — see types/go.toml for why.
+
+[tools]
+nim = "latest"
+
+[tasks.build]
+description = "build the project"
+run = "nimble build"

@@ -1,0 +1,255 @@
+#!/usr/bin/env bash
+# `bb build` — the whole lifecycle.
+#
+#   1. rent      create the build host
+#   2. wait      for it to answer ssh
+#   3. sync      the two-way mutagen session — source out, artefact home
+#   4. prep      install the toolchain the project needs
+#   5. build     run the project's build task
+#   6. release   destroy the host — ALWAYS, even when the build failed
+#   7. report    what was built, where it is, what it cost
+#
+# The sync starts before the build, not after: the session carries the
+# source out and the artefacts home, and it is the same session
+# throughout.
+#
+# The release is not optional and it is not best-effort. A build host
+# that is not destroyed is a bill that keeps arriving, so the release
+# runs even when the build failed — and both facts are reported. A
+# build that failed and left a server running is the worst outcome,
+# because it costs money and looks finished.
+#
+# With --keep the host is left running, and with --park it is
+# snapshotted and stopped. Both say what the host is still costing.
+#
+# Usage:
+#   bb build                  ; the whole lifecycle
+#   bb build --keep           ; leave the host running afterwards
+#   bb build --park           ; snapshot and stop it afterwards
+#   bb build --follow         ; tail the build log
+#   bb build --host=<name>    ; use this host
+
+me "$BASH_SOURCE" #tradition
+
+s_description="build a project on a disposable build host"
+s_usage=\
+"
+$breadcrumbs              ; the whole lifecycle
+$breadcrumbs --keep       ; leave the host running afterwards
+$breadcrumbs --park       ; snapshot and stop it afterwards
+$breadcrumbs --host=<n>   ; use this host
+"
+
+$METADATAONLY && return
+
+if ! command -v jq &>/dev/null; then
+    echo "error: jq not found on PATH" >&2
+    exit 1
+fi
+
+# shellcheck source=../remote-tool/lib/host.sh
+source "${BUILDBOX_LIB:-${g_dir}/remote-tool/lib}/host.sh"
+
+boxes_dir="${BUILDBOX_BOXES:-${g_dir}/boxes}"
+boxes_dir="${boxes_dir/#\~/$HOME}"
+
+# The project to build. It is the current directory unless the
+# project says otherwise — a project that runs the build from its own
+# root needs no configuration at all.
+project="${BB_PROJECT:-$PWD}"
+project="${project/#\~/$HOME}"
+
+# The host to build on. BB_HOST, or the default.
+default_host="${BB_HOST:-amd64.large.hetzner}"
+
+KEEP=false
+PARK=false
+FOLLOW=false
+host="${default_host}"
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --keep)   KEEP=true ;;
+        --park)   PARK=true ;;
+        --follow) FOLLOW=true ;;
+        --host=*) host="${1#--host=}" ;;
+        --confirm|--dry-run|--help|-H) ;;
+        -*) echo "error: unknown option: $1" >&2; exit 2 ;;
+        *)  echo "error: unexpected argument: $1" >&2; exit 2 ;;
+    esac
+    shift
+done
+
+box_dir="${boxes_dir}/${host}"
+if [[ ! -f "${box_dir}/.box.json" ]]; then
+    echo "error: no build host named '$host'" >&2
+    echo "  looked in $boxes_dir" >&2
+    echo "  available: $(cd "$boxes_dir" && ls -d */ 2>/dev/null | tr -d '/' | tr '\n' ' ')" >&2
+    exit 1
+fi
+
+shape="$(jq -r '.box.instance.shape // "?"' "${box_dir}/.box.json" 2>/dev/null)"
+cost_note="$(jq -r '.meta.costNote // "?"' "${box_dir}/.box.json" 2>/dev/null)"
+
+echo "project: $project"
+echo "host:    $host  ($shape)"
+echo "cost:    $cost_note"
+echo
+
+# The remote configuration, written before the host is rented: the
+# session and the remote commands both need it, and the session name
+# carries the project and the host.
+conf="$(buildbox_host_write_config "${box_dir}/.box.json" "$project")" || {
+    echo "error: could not write the host configuration" >&2
+    exit 1
+}
+
+# The build's outcome, recorded as it goes. The report at the end
+# says what happened, and the exit status says whether it worked.
+build_status="not run"
+build_rc=0
+started=""
+
+# --- 1. rent ----------------------------------------------------------
+
+echo "── 1. rent ──────────────────────────────────────────────"
+if ! bb rent "$host" --confirm; then
+    echo "error: could not rent the host" >&2
+    exit 1
+fi
+
+# --- 2. wait ---------------------------------------------------------
+
+echo
+echo "── 2. wait ──────────────────────────────────────────────"
+if ! bb remote test --wait; then
+    echo "error: the host never answered ssh" >&2
+    # The host was rented, so it must be released, whatever went
+    # wrong. A host that is left running because the build failed is
+    # exactly the outcome this lifecycle exists to prevent.
+    bb release "$host" --confirm || true
+    exit 1
+fi
+
+# --- 3. sync ---------------------------------------------------------
+
+echo
+echo "── 3. sync ──────────────────────────────────────────────"
+if ! bb remote sync --confirm; then
+    echo "error: could not start the sync session" >&2
+    bb release "$host" --confirm || true
+    exit 1
+fi
+
+# --- 4. prep ---------------------------------------------------------
+
+echo
+echo "── 4. prep ──────────────────────────────────────────────"
+# The prep script is generated here and sent over: the build host
+# has the project's tree and nothing else, so the script that
+# prepares it has to travel with the build.
+prep_script="$(mktemp)"
+trap 'rm -f "$prep_script"' EXIT
+
+PREP_PROJECT_DIR="$project" bash bb prep _default --print > "$prep_script" 2>/dev/null || {
+    echo "error: could not generate the prep script" >&2
+    bb release "$host" --confirm || true
+    exit 1
+}
+
+if ! bb remote exec -- bash -s < "$prep_script"; then
+    echo "error: the host could not be prepared" >&2
+    bb release "$host" --confirm || true
+    exit 1
+fi
+
+# --- 5. build --------------------------------------------------------
+
+echo
+echo "── 5. build ─────────────────────────────────────────────"
+started="$(date +%s)"
+
+# The build is the project's own task. The type's mise config
+# declares one, and a project with its own mise.toml replaces it.
+#
+# The build runs in the tmux session, so that a dropped ssh does not
+# kill it: a thirty-minute build must not die because a laptop slept.
+session="${BUILDBOX_SESSION:-buildbox}"
+remote_path="$(buildbox_host_project_dir "$project")"
+
+bb remote exec -- \
+    "tmux new-session -d -s '$session' 'cd $remote_path && mise run build; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
+
+# Watch for the status file the build writes when it finishes. The
+# build itself is not waited on over ssh — the session returns
+# immediately, and the status is polled here.
+echo "build:  running in tmux session '$session'"
+echo "build:  attach with: ssh <host> -t 'tmux attach -t $session'"
+
+waited=0
+build_rc=1
+while [[ $waited -lt "${BUILDBOX_BUILD_TIMEOUT:-3600}" ]]; do
+    status_line="$(bb remote exec -- cat "$remote_path/.build.status" 2>/dev/null || true)"
+    if [[ "$status_line" == *"EXIT="* ]]; then
+        build_rc="$(echo "$status_line" | sed -n 's/.*EXIT=\([0-9]*\).*/\1/p')"
+        build_rc="${build_rc:-1}"
+        break
+    fi
+    sleep 5
+    waited=$(( waited + 5 ))
+    [[ $(( waited % 30 )) -eq 0 ]] && echo "build:  still running (${waited}s)"
+done
+
+if [[ $build_rc -ne 0 ]]; then
+    build_status="failed"
+    echo "build:  FAILED (rc=$build_rc)"
+else
+    build_status="ok"
+    echo "build:  ok"
+fi
+
+elapsed="$(($(date +%s) - started))"
+
+# --- 6. release ------------------------------------------------------
+
+echo
+echo "── 6. release ───────────────────────────────────────────"
+release_args=()
+$KEEP && release_args+=(--keep)
+$PARK && release_args+=(--park)
+if [[ ${#release_args[@]} -gt 0 ]]; then
+    bb release "$host" "${release_args[@]}"
+else
+    bb release "$host" --confirm
+fi
+release_rc=$?
+
+# --- 7. report -------------------------------------------------------
+
+echo
+echo "── report ───────────────────────────────────────────────"
+echo "project: $project"
+echo "host:    $host  ($shape)"
+echo "build:   $build_status  (${elapsed}s)"
+echo "cost:    $cost_note"
+
+if [[ $build_status != "ok" ]]; then
+    echo
+    echo "the build failed. the host has been released."
+    exit 1
+fi
+
+if $KEEP; then
+    echo
+    echo "the host is still running, and still costing:"
+    echo "  $cost_note"
+    echo "release it with: bb release $host --confirm"
+elif $PARK; then
+    echo
+    echo "the host is parked: snapshotted and stopped."
+else
+    echo
+    echo "the host is destroyed."
+fi
+
+exit $release_rc
