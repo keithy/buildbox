@@ -49,6 +49,8 @@ fi
 
 # shellcheck source=../remote-tool/lib/host.sh
 source "${BUILDBOX_LIB:-${g_dir}/remote-tool/lib}/host.sh"
+# shellcheck source=../remote-tool/lib/mechanism.sh
+source "${BUILDBOX_LIB:-${g_dir}/remote-tool/lib}/mechanism.sh"
 
 boxes_dir="${BUILDBOX_BOXES:-${g_dir}/boxes}"
 boxes_dir="${boxes_dir/#\~/$HOME}"
@@ -169,16 +171,28 @@ echo
 echo "── 5. build ─────────────────────────────────────────────"
 started="$(date +%s)"
 
-# The build is the project's own task. The type's mise config
-# declares one, and a project with its own mise.toml replaces it.
+# The build is the project's own mechanism when it has one — a
+# justfile, a Makefile — because a project that has a build system
+# knows how to build itself, and the type's mise task is only a
+# guess about its shape. A project with neither falls back to the
+# type's task, which a project's own mise.toml can replace.
 #
+# The command is worked out here, on this machine, because the
+# project is here. The command runs on the host.
+build_command="$(buildbox_build_command "$project")"
+echo "build:  $build_command"
+
 # The build runs in the tmux session, so that a dropped ssh does not
 # kill it: a thirty-minute build must not die because a laptop slept.
+#
+# The status is written to a file, because the ssh that starts the
+# build returns immediately — the build is still running long after
+# it does, and its exit status is what the report needs.
 session="${BUILDBOX_SESSION:-buildbox}"
 remote_path="$(buildbox_host_project_dir "$project")"
 
 bb remote exec -- \
-    "tmux new-session -d -s '$session' 'cd $remote_path && mise run build; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
+    "tmux new-session -d -s '$session' 'cd $remote_path && $build_command; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
 
 # Watch for the status file the build writes when it finishes. The
 # build itself is not waited on over ssh — the session returns

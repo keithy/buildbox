@@ -63,8 +63,27 @@ buildbox_project_config ()
     return 1
 }
 
-# buildbox_project_config_tool() — the tool the project's config names.
+# buildbox_project_has_justfile() — does this project use a justfile?
 #
+# Usage:
+#   buildbox_project_has_justfile "$project_dir" && ...
+#
+# The project may have a justfile but no mise config, and just is a
+# tool like any other — so the prep installs it when the project
+# needs it.
+buildbox_project_has_justfile ()
+{
+    local project_dir="$1"
+
+    local candidate
+    for candidate in justfile Justfile .justfile; do
+        [[ -f "$project_dir/$candidate" ]] && return 0
+    done
+
+    return 1
+}
+
+# buildbox_project_config_tool() — the tool the project's config names.#
 # Usage:
 #   tool="$(buildbox_project_config_tool "$config")"
 #

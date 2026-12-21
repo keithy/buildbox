@@ -75,6 +75,29 @@ type_config="$(buildbox_project_type_config "$project_type")"
 # The project's own config, if it has one. It layers over the type's.
 project_config="$(buildbox_project_config "$PROJECT_DIR" || true)"
 
+# The type's config, with the project's own build tools added.
+#
+# A project with a justfile needs just, and a project with neither a
+# justfile nor a Makefile needs nothing more than make — which the
+# base packages cover.
+#
+# The extra tool goes INTO the [tools] table, not in a second one:
+# TOML has no duplicate tables, and a second [tools] would make the
+# whole file invalid.
+has_justfile=false
+if buildbox_project_has_justfile "$PROJECT_DIR"; then
+    has_justfile=true
+fi
+
+type_config_body="$(cat "$type_config")"
+if [[ "$has_justfile" == true ]]; then
+    # Insert into the [tools] table, right after its header.
+    type_config_body="$(printf '%s\n' "$type_config_body" | awk '
+        /^\[tools\]/ { print; print "just = \"latest\""; next }
+        { print }
+    ')"
+fi
+
 # --- print ------------------------------------------------------------
 
 # The self-contained script.
@@ -105,7 +128,7 @@ PROJECT_DIR="\${PREP_PROJECT_DIR:-$PWD}"
 # layers over it and wins per tool.
 mkdir -p "\$(dirname "\$SYSTEM_CONFIG")"
 cat > "\$SYSTEM_CONFIG" <<'PREP_TYPE_CONFIG'
-$(cat "$type_config")
+$(printf '%s' "$type_config_body")
 PREP_TYPE_CONFIG
 
 # --- mise ---
@@ -244,7 +267,7 @@ mkdir -p "$(dirname "$SYSTEM_CONFIG")" || {
     echo "error: could not create $(dirname "$SYSTEM_CONFIG")" >&2
     exit 1
 }
-cp "$type_config" "$SYSTEM_CONFIG" || {
+printf '%s\n' "$type_config_body" > "$SYSTEM_CONFIG" || {
     echo "error: could not write $SYSTEM_CONFIG" >&2
     exit 1
 }
