@@ -121,7 +121,7 @@ started=""
 # --- 1. rent ----------------------------------------------------------
 
 echo "── 1. rent ──────────────────────────────────────────────"
-if ! bb rent "$host" --confirm; then
+if ! "$g_path" rent "$host" --confirm; then
     echo "error: could not rent the host" >&2
     exit 1
 fi
@@ -130,12 +130,12 @@ fi
 
 echo
 echo "── 2. wait ──────────────────────────────────────────────"
-if ! bb remote test --wait; then
+if ! "$g_path" remote test --wait; then
     echo "error: the host never answered ssh" >&2
     # The host was rented, so it must be released, whatever went
     # wrong. A host that is left running because the build failed is
     # exactly the outcome this lifecycle exists to prevent.
-    bb release "$host" --confirm || true
+    "$g_path" release "$host" --confirm || true
     exit 1
 fi
 
@@ -143,9 +143,9 @@ fi
 
 echo
 echo "── 3. sync ──────────────────────────────────────────────"
-if ! bb remote sync --confirm; then
+if ! "$g_path" remote sync --confirm; then
     echo "error: could not start the sync session" >&2
-    bb release "$host" --confirm || true
+    "$g_path" release "$host" --confirm || true
     exit 1
 fi
 
@@ -165,15 +165,15 @@ trap 'rm -f "$prep_script"' EXIT
 # the toolchain is installed.
 PREP_PROJECT_DIR="$project" \
 PREP_REMOTE_PROJECT_DIR="$(buildbox_host_project_dir "$project")" \
-    bash bb prep _default --print > "$prep_script" || {
+    bash "$g_path" prep _default --print > "$prep_script" || {
     echo "error: could not generate the prep script" >&2
-    bb release "$host" --confirm || true
+    "$g_path" release "$host" --confirm || true
     exit 1
 }
 
-if ! bb remote exec -- bash -s < "$prep_script"; then
+if ! "$g_path" remote exec -- bash -s < "$prep_script"; then
     echo "error: the host could not be prepared" >&2
-    bb release "$host" --confirm || true
+    "$g_path" release "$host" --confirm || true
     exit 1
 fi
 
@@ -203,7 +203,7 @@ echo "build:  $build_command"
 session="${BUILDBOX_SESSION:-buildbox}"
 remote_path="$(buildbox_host_project_dir "$project")"
 
-bb remote exec -- \
+"$g_path" remote exec -- \
     "tmux new-session -d -s '$session' 'cd $remote_path && $build_command; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
 
 # Watch for the status file the build writes when it finishes. The
@@ -215,7 +215,7 @@ echo "build:  attach with: ssh <host> -t 'tmux attach -t $session'"
 waited=0
 build_rc=1
 while [[ $waited -lt "${BUILDBOX_BUILD_TIMEOUT:-3600}" ]]; do
-    status_line="$(bb remote exec -- cat "$remote_path/.build.status" 2>/dev/null || true)"
+    status_line="$("$g_path" remote exec -- cat "$remote_path/.build.status" 2>/dev/null || true)"
     if [[ "$status_line" == *"EXIT="* ]]; then
         build_rc="$(echo "$status_line" | sed -n 's/.*EXIT=\([0-9]*\).*/\1/p')"
         build_rc="${build_rc:-1}"
@@ -244,9 +244,9 @@ release_args=()
 $KEEP && release_args+=(--keep)
 $PARK && release_args+=(--park)
 if [[ ${#release_args[@]} -gt 0 ]]; then
-    bb release "$host" "${release_args[@]}"
+    "$g_path" release "$host" "${release_args[@]}"
 else
-    bb release "$host" --confirm
+    "$g_path" release "$host" --confirm
 fi
 release_rc=$?
 
