@@ -65,6 +65,12 @@ done
 
 host="${want:-$default_host}"
 box_dir="${boxes_dir}/${host}"
+# The box dir is absolute. A relative path that ends in a dotfile
+# trips the mise shim for jq — "jq: open boxes/x/.box.json: no such
+# file or directory", for a file that is there. The shim is not
+# buildbox's to fix, so the path is made absolute rather than worked
+# around.
+[[ "$box_dir" != /* ]] && box_dir="$PWD/$box_dir"
 
 if [[ ! -f "${box_dir}/.box.json" ]]; then
     echo "error: no build host named '$host'" >&2
@@ -72,7 +78,7 @@ if [[ ! -f "${box_dir}/.box.json" ]]; then
     exit 1
 fi
 
-cost="$(jq -r '.meta.costNote // "?"' "${box_dir}/.box.json" 2>/dev/null)"
+cost="$(jq -r '.meta.costNote // "?"' "${box_dir}/.box.json")"
 
 echo "host:    $host"
 echo "cost:    $cost"
@@ -91,10 +97,10 @@ fi
 # The snapshot command is provider-level — bashaform has no
 # provider-neutral snapshot — so this one does name the provider.
 if $PARK; then
-    provider="$(jq -r '.box.provider // empty' "${box_dir}/.box.json" 2>/dev/null)"
+    provider="$(jq -r '.box.provider // empty' "${box_dir}/.box.json")"
     echo "park:    snapshotting and stopping"
     cd "$box_dir" || exit 1
-    bb bashaform "$provider" snapshot --stop --create --start --prune 1 "$@"
+    bb bashaform "$provider" snapshot --stop --create --start --prune 1
     exit $?
 fi
 
@@ -109,6 +115,13 @@ echo
 echo "destroy: the host"
 cd "$box_dir" || exit 1
 
+# The confirmation has to be passed on, not inherited: the framework
+# consumes --confirm and resets $CONFIRM to false in every process,
+# so a nested bb would do a dry run.
+destroy_args=()
+$CONFIRM && destroy_args+=(--confirm)
+$DRYRUN && destroy_args+=(--dry-run)
+
 # The terminate action is provider-neutral: bashaform's action command
 # reads the provider out of the box and dispatches to it. On Hetzner
 # the disk is the server's own, so the server and its disk go
@@ -117,5 +130,5 @@ cd "$box_dir" || exit 1
 # bashaform has no provider-neutral destroy, and it does not need
 # one: terminate is the same act, and it is spelled the same way for
 # every provider.
-bb bashaform action --terminate "$@"
+bb bashaform action --terminate "${destroy_args[@]}"
 exit $?

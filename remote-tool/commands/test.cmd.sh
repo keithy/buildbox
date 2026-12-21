@@ -42,9 +42,19 @@ fi
 remote_host="${remote_target%:*}"
 
 ssh_options=()
-$DRYRUN && ssh_options+=('-n')
 $VERBOSE && ssh_options+=('-v')
 $DDEBUG && ssh_options+=('-vv')
+
+# The key. A build host has a key of its own, and ssh is given it
+# directly — the host is disposable and is not in the estate's
+# ~/.ssh/config, so there is nothing to resolve its name against.
+if [[ -n "${REMOTE_KEY:-}" ]]; then
+    if [[ ! -f "$REMOTE_KEY" ]]; then
+        echo "error: the key for this host is not there: $REMOTE_KEY" >&2
+        exit 1
+    fi
+    ssh_options+=(-i "$REMOTE_KEY")
+fi
 
 # How long to wait. A fresh instance is slow: the image boots, the
 # network comes up, sshd starts. Two minutes is generous for that

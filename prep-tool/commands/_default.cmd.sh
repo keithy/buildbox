@@ -65,6 +65,13 @@ MISE_VERSION="${PREP_MISE_VERSION:-}"
 PROJECT_DIR="${PREP_PROJECT_DIR:-$PWD}"
 SYSTEM_CONFIG="${PREP_SYSTEM_CONFIG:-/etc/mise/config.toml}"
 
+# Where the project is on the build host.
+#
+# The prep script runs on the host, and the project is there at
+# /root/<project>/ — not at the local path it has here. The remote
+# configuration carries it, and the prep is given it.
+remote_project_dir="${PREP_REMOTE_PROJECT_DIR:-/root/project}"
+
 # shellcheck source=../lib/project.sh
 source "${PREP_LIB:-${my_dir}/../lib}/project.sh"
 
@@ -121,7 +128,10 @@ set -euo pipefail
 MISE_BIN="${MISE_BIN}"
 SYSTEM_CONFIG="${SYSTEM_CONFIG}"
 PREP_TYPE="${project_type}"
-PROJECT_DIR="\${PREP_PROJECT_DIR:-$PWD}"
+# Where the project is ON THE HOST. This is not the local path: the
+# project is synced to /root/<project>/ on the build host, and that is
+# where the toolchain is installed and where mise runs.
+PROJECT_DIR="${remote_project_dir}"
 
 # The type's mise config, inlined. It goes to the system config, which
 # is mise's lowest-precedence tier, so the project's own mise.toml
@@ -136,8 +146,16 @@ if [[ -x "\$MISE_BIN" ]]; then
     echo "prep: mise — already installed: \$("\$MISE_BIN" --version)"
 else
     echo "prep: mise — installing"
+    # The script is saved and run, not piped.
+    #
+    # "curl | sh" breaks it: the script changes directory to unpack the
+    # archive, and a shell reading its program from a pipe cannot
+    # change directory — the move out of the unpack directory fails
+    # with "Permission denied" on a perfectly writable target.
+    curl -fsSL https://mise.run -o /tmp/mise-install.sh
     env MISE_INSTALL_PATH="\$MISE_BIN" MISE_INSTALL_SKIP_IF_EXISTS=1 \\
-        sh -c 'curl -fsSL https://mise.run | sh'
+        sh /tmp/mise-install.sh
+    rm -f /tmp/mise-install.sh
     echo "prep: mise — installed: \$("\$MISE_BIN" --version)"
 fi
 
@@ -234,10 +252,16 @@ else
     )
     [[ -n "$MISE_VERSION" ]] && install_env+=("MISE_VERSION=${MISE_VERSION}")
 
-    if ! env "${install_env[@]}" sh -c 'curl -fsSL https://mise.run | sh'; then
-        echo "error: could not install mise" >&2
+    if ! curl -fsSL https://mise.run -o /tmp/mise-install.sh; then
+        echo "error: could not download the mise installer" >&2
         exit 1
     fi
+    if ! env "${install_env[@]}" sh /tmp/mise-install.sh; then
+        echo "error: could not install mise" >&2
+        rm -f /tmp/mise-install.sh
+        exit 1
+    fi
+    rm -f /tmp/mise-install.sh
 
     echo "prep: mise — installed: $("$MISE_BIN" --version)"
 fi

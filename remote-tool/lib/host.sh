@@ -78,16 +78,28 @@ buildbox_host_project_dir ()
 # The config_host is the ssh_config Host pattern; the user comes off
 # the Ssh orthogonal. Both are in the resolved model, so no pkl is
 # needed to read them — the committed .box.json is enough.
+#
+# The target is the ADDRESS, not the box's name. A build host is
+# disposable and is not in the estate's ~/.ssh/config, so ssh has
+# nothing to resolve the name against — it is given the address, the
+# user and the key directly.
 buildbox_host_ssh_target ()
 {
     local box_json="$1"
 
-    local host user
+    local host user address
     host="$(jq -r '.ssh.config_host // empty' "$box_json" 2>/dev/null)"
     [[ -z "$host" ]] && host="$(jq -r '.box.name // empty' "$box_json" 2>/dev/null)"
     user="$(jq -r '.ssh.user // empty' "$box_json" 2>/dev/null)"
 
+    # The address, when the box has one. Before the instance is
+    # running there is none, and the name is the best answer — it
+    # resolves through ~/.ssh/config for the boxes that are in it.
+    address="$(jq -r '.box.publicIp // empty' "$box_json" 2>/dev/null)"
+    [[ -z "$address" ]] && address="$(jq -r '.ssh.hostname // empty' "$box_json" 2>/dev/null)"
+
     [[ -z "$host" ]] && return 1
+    [[ -n "$address" ]] && host="$address"
 
     # An empty user defers to ~/.ssh/config, which is the right
     # answer — so the target carries no user prefix at all.
@@ -98,11 +110,36 @@ buildbox_host_ssh_target ()
     fi
 }
 
+# buildbox_host_ssh_key() — the private key for a box.
+#
+# Usage:
+#   key="$(buildbox_host_ssh_key "$box_json")"
+#
+# The key is the box's own, from the Ssh orthogonal. A build host has
+# a key of its own, so that the key it is reached with can be thrown
+# away with it.
+buildbox_host_ssh_key ()
+{
+    local box_json="$1"
+
+    local key
+    key="$(jq -r '.ssh.keyFile // empty' "$box_json" 2>/dev/null)"
+    [[ -z "$key" ]] && return 1
+
+    # "~" is not expanded by the shell in a path that comes from a
+    # model, so it is expanded here.
+    printf '%s' "${key/#\~/$HOME}"
+}
+
 # buildbox_host_write_config() — write the remote configuration for a
 # box and a project.
 #
 # Usage:
-#   buildbox_host_write_config "$box_json" "$project_dir"
+#   buildbox_host_write_config "$box_json" "$project_dir" [address]
+#
+# The address is the instance's, when it is known. A build host that
+# has not been rented yet has none, and the box's name is used — which
+# resolves through ~/.ssh/config for the boxes that are in it.
 #
 # Writes ${BUILDBOX_CONFIG_DIR}/default.conf.
 #
@@ -117,14 +154,26 @@ buildbox_host_ssh_target ()
 # the host is, what is synced to it, and what the session is called.
 buildbox_host_write_config ()
 {
-    local box_json="$1" project_dir="$2"
+    local box_json="$1" project_dir="$2" address="${3:-}"
 
-    local host ssh_target remote project_name
+    local host ssh_target remote project_name ssh_key
     host="$(jq -r '.box.name // empty' "$box_json" 2>/dev/null)"
     [[ -z "$host" ]] && return 1
 
     ssh_target="$(buildbox_host_ssh_target "$box_json")" || return 1
+    ssh_key="$(buildbox_host_ssh_key "$box_json" 2>/dev/null || true)"
     remote="$(buildbox_host_project_dir "$project_dir")"
+
+    # The address, when it is known, replaces the name in the target.
+    if [[ -n "$address" ]]; then
+        local user
+        user="$(jq -r '.ssh.user // empty' "$box_json" 2>/dev/null)"
+        if [[ -z "$user" ]]; then
+            ssh_target="$address"
+        else
+            ssh_target="${user}@${address}"
+        fi
+    fi
     project_name="${project_dir##*/}"
     while [[ "$project_name" == */ ]]; do
         project_name="${project_name%/}"
@@ -148,13 +197,22 @@ buildbox_host_write_config ()
 # Where the host is and what is synced to it, as one value.
 REMOTE_TARGET='${ssh_target}:${remote}'
 
+# The private key the host is reached with. A build host has a key of
+# its own, and ssh is given it directly: the host is disposable and
+# is not in the estate's ~/.ssh/config, so there is nothing to
+# resolve its name against.
+REMOTE_KEY='${ssh_key}'
+
 # The local end of the session: the project's directory. This is the
 # payload — it is not the tool's own directory.
 REMOTE_LOCAL_DIR='${project_dir}'
 
 # The session's name. It carries the project and the host, so two
 # projects sharing a host do not collide.
-REMOTE_SESSION='buildbox-${project_name}-${host}'
+#
+# The dots become dashes: mutagen rejects a session name with a dot
+# in it, and a build host's name is "amd64.large.hetzner".
+REMOTE_SESSION='buildbox-${project_name}-${host//./-}'
 EOF
 
     printf '%s' "$conf"

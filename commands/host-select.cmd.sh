@@ -102,6 +102,12 @@ fi
 
 host="$want"
 box_dir="${boxes_dir}/${host}"
+# The box dir is absolute. A relative path that ends in a dotfile
+# trips the mise shim for jq — "jq: open boxes/x/.box.json: no such
+# file or directory", for a file that is there. The shim is not
+# buildbox's to fix, so the path is made absolute rather than worked
+# around.
+[[ "$box_dir" != /* ]] && box_dir="$PWD/$box_dir"
 box_json="${box_dir}/.box.json"
 
 if [[ ! -f "$box_json" ]]; then

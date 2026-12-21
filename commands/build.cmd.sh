@@ -83,6 +83,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 box_dir="${boxes_dir}/${host}"
+# The box dir is absolute. A relative path that ends in a dotfile
+# trips the mise shim for jq — "jq: open boxes/x/.box.json: no such
+# file or directory", for a file that is there. The shim is not
+# buildbox's to fix, so the path is made absolute rather than worked
+# around.
+[[ "$box_dir" != /* ]] && box_dir="$PWD/$box_dir"
 if [[ ! -f "${box_dir}/.box.json" ]]; then
     echo "error: no build host named '$host'" >&2
     echo "  looked in $boxes_dir" >&2
@@ -90,8 +96,8 @@ if [[ ! -f "${box_dir}/.box.json" ]]; then
     exit 1
 fi
 
-shape="$(jq -r '.box.instance.shape // "?"' "${box_dir}/.box.json" 2>/dev/null)"
-cost_note="$(jq -r '.meta.costNote // "?"' "${box_dir}/.box.json" 2>/dev/null)"
+shape="$(jq -r '.box.instance.shape // "?"' "${box_dir}/.box.json")"
+cost_note="$(jq -r '.meta.costNote // "?"' "${box_dir}/.box.json")"
 
 echo "project: $project"
 echo "host:    $host  ($shape)"
@@ -153,7 +159,13 @@ echo "── 4. prep ───────────────────�
 prep_script="$(mktemp)"
 trap 'rm -f "$prep_script"' EXIT
 
-PREP_PROJECT_DIR="$project" bash bb prep _default --print > "$prep_script" 2>/dev/null || {
+# The script is generated here and sent over. Two directories matter:
+# the local one, where the project is and where its type is worked
+# out, and the remote one, where the project is on the host and where
+# the toolchain is installed.
+PREP_PROJECT_DIR="$project" \
+PREP_REMOTE_PROJECT_DIR="$(buildbox_host_project_dir "$project")" \
+    bash bb prep _default --print > "$prep_script" 2>/dev/null || {
     echo "error: could not generate the prep script" >&2
     bb release "$host" --confirm || true
     exit 1

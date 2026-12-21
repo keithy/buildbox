@@ -57,6 +57,12 @@ done
 
 host="${want:-$default_host}"
 box_dir="${boxes_dir}/${host}"
+# The box dir is absolute. A relative path that ends in a dotfile
+# trips the mise shim for jq — "jq: open boxes/x/.box.json: no such
+# file or directory", for a file that is there. The shim is not
+# buildbox's to fix, so the path is made absolute rather than worked
+# around.
+[[ "$box_dir" != /* ]] && box_dir="$PWD/$box_dir"
 
 if [[ ! -f "${box_dir}/.box.json" ]]; then
     echo "error: no build host named '$host'" >&2
@@ -67,9 +73,9 @@ fi
 
 # The cost, before the cost. The box carries its own cost note, and
 # the shape carries the price.
-cost="$(jq -r '.meta.costNote // "?"' "${box_dir}/.box.json" 2>/dev/null)"
-shape="$(jq -r '.box.instance.shape // "?"' "${box_dir}/.box.json" 2>/dev/null)"
-region="$(jq -r '.box.location.location // "?"' "${box_dir}/.box.json" 2>/dev/null)"
+cost="$(jq -r '.meta.costNote // "?"' "${box_dir}/.box.json")"
+shape="$(jq -r '.box.instance.shape // "?"' "${box_dir}/.box.json")"
+region="$(jq -r '.box.location.location // "?"' "${box_dir}/.box.json")"
 
 echo "host:    $host"
 echo "shape:   $shape  ($region)"
@@ -87,7 +93,13 @@ echo
 # bashaform's launch command is not idempotent: running it twice
 # leaves two servers, both billing. So the check comes first — a
 # server that already exists with this name is used, not duplicated.
-status_out="$(cd "$box_dir" && bb bashaform status 2>&1 || true)"
+#
+# The check asks about THIS box's provider, not every provider: the
+# status command with no provider queries each cloud in turn, which
+# takes seconds and asks about clouds this build has nothing to do
+# with.
+provider="$(jq -r '.box.provider // empty' "${box_dir}/.box.json")"
+status_out="$(cd "$box_dir" && bb bashaform "$provider" status 2>&1 || true)"
 if echo "$status_out" | grep -q "$host"; then
     echo "info: a server named '$host' already exists — using it" >&2
     echo "      (run 'bb release $host' to destroy it)" >&2
@@ -95,5 +107,53 @@ if echo "$status_out" | grep -q "$host"; then
 fi
 
 cd "$box_dir" || exit 1
-bb bashaform launch "$@"
-exit $?
+
+# The confirmation has to be passed on, not inherited.
+#
+# The framework consumes --confirm and turns it into $CONFIRM, and
+# g_declare_options resets that variable to false in every process —
+# so a nested bb does not see the confirmation, and the launch would
+# be a dry run.
+#
+# So it is passed as an argument, which is what the nested command
+# parses.
+launch_args=()
+$CONFIRM && launch_args+=(--confirm)
+$DRYRUN && launch_args+=(--dry-run)
+
+bb bashaform launch "${launch_args[@]}"
+launch_rc=$?
+
+# The address, once there is one.
+#
+# A build host is disposable and is not in the estate's ~/.ssh/config,
+# so ssh has nothing to resolve its name against. The address is what
+# it is reached by, and the provider is what knows it — the instance
+# has just been created, and the address is asked of the provider
+# rather than written into the box by hand.
+#
+# A fresh instance takes a moment to be given a public IP, so this is
+# asked for a few times before giving up. It is not fatal: the build
+# waits for the host to answer ssh anyway, and the address can be
+# asked for again then.
+if [[ $launch_rc -eq 0 ]] && ! $DRYRUN; then
+    echo
+    echo "address: waiting for the instance to get one"
+    address=""
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        address="$(bb bashaform action --ip 2>/dev/null | tail -1)"
+        [[ -n "$address" ]] && break
+        sleep 5
+    done
+
+    if [[ -n "$address" ]]; then
+        echo "address: $address"
+        # The configuration is rewritten with the address in it, so
+        # that the remote commands reach the host.
+        buildbox_host_write_config "${box_dir}/.box.json" "${BB_PROJECT:-$PWD}" "$address" >/dev/null
+    else
+        echo "address: not yet — the build will wait for the host to answer" >&2
+    fi
+fi
+
+exit $launch_rc
