@@ -206,6 +206,28 @@ PREP_SCRIPT
     exit 0
 fi
 
+# --- where this is running ---------------------------------------------
+
+# The prep is for the build host, not for this machine.
+#
+# Installing mise and a toolchain on the laptop that is running the
+# build would be wrong, and quietly so: the command would say "prep:
+# mise — installing" and then fail on a permission it had no business
+# hitting, or worse, succeed and leave a toolchain on the machine.
+#
+# So it says where it belongs and stops. The way to prepare a host is
+# 'bb build', which sends this script over; the way to see the script
+# is 'bb prep --print'.
+if [[ -z "${PREP_ON_HOST:-}" ]]; then
+    echo "error: the prep is for the build host, not for this machine" >&2
+    echo >&2
+    echo "  'bb build' prepares the host: it sends the prep script over ssh" >&2
+    echo "  'bb prep --print' shows the script, so it can be read or run by hand" >&2
+    echo >&2
+    echo "  the project type: ${project_type}" >&2
+    exit 1
+fi
+
 # --- verify -----------------------------------------------------------
 
 if $VERIFY; then

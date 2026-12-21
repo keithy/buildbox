@@ -98,20 +98,45 @@ fi
 
 $LOUD && echo "mutagen ${local_dir} <-> ${remote_host}:${remote_path}"
 
+# What is not synced.
+#
+# The list is the build directories and the version control metadata:
+# none of it belongs on the build host, and some of it is enormous.
+# A Rust project's target/ is 700MB of compiled artefacts; syncing it
+# would cost more time than the build.
+#
+# It is configurable, because a project's own idea of what to leave
+# behind is worth having: REMOTE_IGNORE overrides the default.
+#
+# The ignore syntax is mutagen's, so a pattern is a path pattern: a
+# name matches at any depth, and "**" spans a path.
+remote_ignore="${REMOTE_IGNORE:-.git,node_modules,target,*.tmp}"
+
 if $SHOW_ONLY; then
     echo "session: $session_name"
     echo "would:   mutagen sync create --name $session_name \\"
     echo "           --mode two-way-resolved --watch-mode portable \\"
-    echo "           --ignore '.git,node_modules,*.tmp' \\"
+    echo "           --ignore-syntax mutagen \\"
+    IFS=',' read -r -a ignore_list <<< "$remote_ignore"
+    for entry in "${ignore_list[@]}"; do
+        echo "           --ignore '$entry' \\"
+    done
     echo "           '${local_dir}/' '${remote_host}:${remote_path}/'"
     exit 0
 fi
+
+ignore_args=()
+IFS=',' read -r -a ignore_list <<< "$remote_ignore"
+for entry in "${ignore_list[@]}"; do
+    [[ -n "$entry" ]] && ignore_args+=(--ignore "$entry")
+done
 
 $CONFIRM && mutagen sync create \
     --name "$session_name" \
     --mode two-way-resolved \
     --watch-mode portable \
-    --ignore '.git,node_modules,*.tmp' \
+    --ignore-syntax mutagen \
+    "${ignore_args[@]}" \
     "${local_dir}/" "${remote_host}:${remote_path}/" || true
 
 $DRYRUN && echo "${dim}dryrun:  --confirm required to proceed ${reset}"
