@@ -96,7 +96,7 @@ if buildbox_project_has_justfile "$PROJECT_DIR"; then
     has_justfile=true
 fi
 
-type_config_body="$(cat "$type_config")"
+type_config_body="$(buildbox_project_type_config_body "$project_type" "$remote_project_dir")"
 if [[ "$has_justfile" == true ]]; then
     # Insert into the [tools] table, right after its header.
     type_config_body="$(printf '%s\n' "$type_config_body" | awk '

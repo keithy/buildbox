@@ -13,4 +13,4 @@ python = "latest"
 
 [tasks.build]
 description = "build the project"
-run = "python -m build"
+run = "cd {{project}} && python -m build"

@@ -16,4 +16,4 @@
 
 [tasks.build]
 description = "build the project"
-run = "make"
+run = "cd {{project}} && make"

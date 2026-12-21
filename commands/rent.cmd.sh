@@ -121,8 +121,36 @@ launch_args=()
 $CONFIRM && launch_args+=(--confirm)
 $DRYRUN && launch_args+=(--dry-run)
 
-bb bashaform launch "${launch_args[@]}"
-launch_rc=$?
+# The launch, with a retry.
+#
+# A provider that has no capacity for the shape right now says so
+# with "resource_unavailable", and it is a transient condition: the
+# same request a minute later succeeds. A build host is disposable
+# and the shape is fixed, so there is nothing to change but the
+# moment — so it is asked again.
+#
+# Only those failures are retried. A missing ssh key or a bad
+# request will fail the same way every time, and repeating it just
+# delays the error.
+attempts="${BUILDBOX_LAUNCH_ATTEMPTS:-3}"
+launch_rc=1
+for attempt in $(seq 1 "$attempts"); do
+    [[ $attempt -gt 1 ]] && echo "retrying the launch (attempt $attempt of $attempts)" >&2
+    # The output is captured rather than streamed, so that the
+    # failure can be read and judged before it is shown. A command
+    # substitution in an assignment would trip set -e on failure,
+    # so the status is taken with it.
+    launch_rc=0
+    launch_out="$(bb bashaform launch "${launch_args[@]}" 2>&1)" || launch_rc=$?
+    printf '%s\n' "$launch_out"
+    [[ $launch_rc -eq 0 ]] && break
+    # A capacity or transport failure is worth another try; anything
+    # else is the answer.
+    if [[ "$launch_out" != *"resource_unavailable"* && "$launch_out" != *"EOF"* ]]; then
+        break
+    fi
+    sleep $(( attempt * 5 ))
+done
 
 # The address, once there is one.
 #

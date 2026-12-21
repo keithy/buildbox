@@ -12,4 +12,4 @@ rust = "latest"
 
 [tasks.build]
 description = "build the project"
-run = "cargo build --release"
+run = "cd {{project}} && cargo build --release"

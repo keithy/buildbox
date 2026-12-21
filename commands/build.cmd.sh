@@ -203,14 +203,43 @@ echo "build:  $build_command"
 session="${BUILDBOX_SESSION:-buildbox}"
 remote_path="$(buildbox_host_project_dir "$project")"
 
+# The old status is cleared first.
+#
+# The status file is in the project's tree, so it comes home over the
+# session — and the next build would read the last build's status and
+# think it had already finished. A build that takes eight seconds
+# because it read the previous run's exit code is a build that never
+# ran.
+"$g_path" remote exec -- rm -f "$remote_path/.build.status" 2>/dev/null || true
+
+# The task runs in the project.
+#
+# A task is run in the directory of the config that defines it, and
+# the build task is defined in the type's config — which lives in
+# /etc/mise. So "mise run build" would build in / and not find the
+# project at all.
+#
+# The task says where it belongs instead: the prep writes the type's
+# config with the project's path in the task's run line, so the
+# command is "cd <project> && cargo build". That is not the same as
+# "mise run -C", which only applies to tasks in project config.
+#
+# The tasks that are not mise tasks — "just build", "make build" —
+# are run in the shell's directory, which is the project already.
 "$g_path" remote exec -- \
-    "tmux new-session -d -s '$session' 'cd $remote_path && $build_command; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
+    "tmux new-session -d -s '$session' 'cd $remote_path && $build_command > $remote_path/_build.log 2>&1; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
 
 # Watch for the status file the build writes when it finishes. The
 # build itself is not waited on over ssh — the session returns
 # immediately, and the status is polled here.
+#
+# The build's output goes to _build.log in the project's tree, so
+# that it comes home over the session along with the artefact. That
+# is where the answer to "why did it fail" is, and it is the same
+# place talos-build keeps it.
 echo "build:  running in tmux session '$session'"
 echo "build:  attach with: ssh <host> -t 'tmux attach -t $session'"
+echo "build:  log: _build.log (in the project, once it is home)"
 
 waited=0
 build_rc=1
@@ -229,6 +258,13 @@ done
 if [[ $build_rc -ne 0 ]]; then
     build_status="failed"
     echo "build:  FAILED (rc=$build_rc)"
+    # The last of the log, while the host is still there. The whole
+    # of it comes home with the session, but the tail is what says
+    # why, and saying it now saves a second trip.
+    echo
+    echo "build:  the last of the log:"
+    "$g_path" remote exec -- tail -n 25 "$remote_path/_build.log" 2>/dev/null | sed 's/^/  /'
+    echo
 else
     build_status="ok"
     echo "build:  ok"

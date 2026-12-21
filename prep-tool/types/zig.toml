@@ -8,4 +8,4 @@ zig = "latest"
 
 [tasks.build]
 description = "build the project"
-run = "zig build"
+run = "cd {{project}} && zig build"

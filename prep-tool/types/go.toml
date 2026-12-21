@@ -16,4 +16,4 @@ go = "latest"
 
 [tasks.build]
 description = "build the project"
-run = "go build ./..."
+run = "cd {{project}} && go build ./..."

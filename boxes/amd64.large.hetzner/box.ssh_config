@@ -1,0 +1,5 @@
+Host *amd64.large.hetzner*
+    User root
+    Port 22
+    IdentityFile /Users/keith/.ssh/buildbox-key.pem
+    Hostname 91.98.135.188

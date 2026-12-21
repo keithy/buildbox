@@ -11,4 +11,4 @@ node = "lts"
 
 [tasks.build]
 description = "build the project"
-run = "npm run build"
+run = "cd {{project}} && npm run build"

@@ -8,4 +8,4 @@ nim = "latest"
 
 [tasks.build]
 description = "build the project"
-run = "nimble build"
+run = "cd {{project}} && nimble build"

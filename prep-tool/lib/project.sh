@@ -178,6 +178,13 @@ buildbox_project_type ()
 #
 # Prints the path of the type's config in prep-tool/types/. A type
 # with no config of its own falls back to the base one.
+#
+# The config is written with the project directory substituted for
+# {{project}}, so that the build task runs in the project. A task
+# defined in the system config runs in the system config's directory
+# — which is "/" on a build host — and "mise run -C" does not change
+# that, because it only applies to tasks in project config. So the
+# task says where it belongs.
 buildbox_project_type_config ()
 {
     local type="$1"
@@ -190,6 +197,30 @@ buildbox_project_type_config ()
 
     printf '%s' "$types_dir/base.toml"
     return 0
+}
+
+# buildbox_project_type_config_body() — the type's config, with the
+# project directory in it.
+#
+# Usage:
+#   body="$(buildbox_project_type_config_body "$type" "$project_dir")"
+#
+# The project's path is substituted for {{project}} in the task's
+# run line. It is substituted into the config as it is written, so
+# that the task on the host is a plain command with no placeholders
+# left in it.
+buildbox_project_type_config_body ()
+{
+    local type="$1" project_dir="$2"
+
+    local config
+    config="$(buildbox_project_type_config "$type")"
+
+    [[ -f "$config" ]] || return 1
+
+    # The project's path has no spaces in it — it is a path made of a
+    # directory name — so it is substituted literally.
+    sed "s|{{project}}|${project_dir}|g" "$config"
 }
 
 # buildbox_project_tools() — the tools the project declares.
