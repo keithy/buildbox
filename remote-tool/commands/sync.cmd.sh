@@ -74,14 +74,27 @@ remote_path="${remote_target#*:}"
 # sharing a host do not collide.
 session_name="${REMOTE_SESSION:-buildbox-${remote_host}}"
 
+# The ssh that reaches the host.
+#
+# Mutagen runs an ssh binary to reach the remote end, and takes the
+# path to it from MUTAGEN_SSH_PATH. The wrapper in remote-tool/bin
+# adds the host key options a disposable host needs — the same pair
+# the estate's preparation.ssh_config gives to a host reached as
+# "prep^$host" — because the provider reuses the address of the last
+# build host and the new one has a different key.
+#
+# It is set for every mutagen call, not just the create: terminating
+# a session reaches the host too.
+ssh_wrapper="${BUILDBOX_SSH:-${my_dir}/../bin/ssh}"
+
 if $LIST_SESSIONS; then
-    mutagen sync list
+    MUTAGEN_SSH_PATH="$ssh_wrapper" mutagen sync list
     exit 0
 fi
 
 if $TERMINATE; then
     $LOUD && echo "terminating mutagen session: $session_name"
-    $CONFIRM && mutagen sync terminate "$session_name" || true
+    $CONFIRM && MUTAGEN_SSH_PATH="$ssh_wrapper" mutagen sync terminate "$session_name" || true
     $DRYRUN && echo "${dim}dryrun:  --confirm required to proceed ${reset}"
     exit 0
 fi
@@ -131,7 +144,7 @@ for entry in "${ignore_list[@]}"; do
     [[ -n "$entry" ]] && ignore_args+=(--ignore "$entry")
 done
 
-$CONFIRM && mutagen sync create \
+$CONFIRM && MUTAGEN_SSH_PATH="$ssh_wrapper" mutagen sync create \
     --name "$session_name" \
     --mode two-way-resolved \
     --watch-mode portable \

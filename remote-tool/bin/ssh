@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# remote-tool/bin/ssh — the ssh that reaches a build host.
+#
+# Mutagen runs the ssh binary to reach the remote end of a session,
+# and it takes the path to that binary from MUTAGEN_SSH_PATH. This
+# wrapper is that binary: it adds the options a build host needs and
+# then hands over to the real ssh.
+#
+# The options are the ones the estate's preparation.ssh_config gives
+# to a host reached as "prep^$host":
+#
+#   UserKnownHostsFile /dev/null
+#   StrictHostKeyChecking no
+#
+# A build host is disposable: it is deleted and recreated, and the
+# provider reuses its address. The address comes back with a
+# different host key, and ssh refuses a changed key — "REMOTE HOST
+# IDENTIFICATION HAS CHANGED" — for a machine that was never the
+# same machine twice. There is nothing to protect in the key of a box
+# that is about to be deleted.
+#
+# bb cannot rely on the estate's ssh_config being installed, so it
+# carries the options itself. This wrapper is how mutagen gets them.
+
+set -euo pipefail
+
+# The real ssh. MUTAGEN_SSH_PATH points at this wrapper, so the real
+# one is found on the PATH, and the wrapper's own directory is
+# skipped so it cannot find itself.
+self_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+real_ssh="$(command -v ssh || true)"
+
+if [[ -z "$real_ssh" || "$real_ssh" == "$self_dir"/* ]]; then
+    for candidate in /usr/bin/ssh /opt/local/bin/ssh /usr/local/bin/ssh; do
+        if [[ -x "$candidate" ]]; then
+            real_ssh="$candidate"
+            break
+        fi
+    done
+fi
+
+if [[ -z "$real_ssh" ]]; then
+    echo "error: no ssh found" >&2
+    exit 1
+fi
+
+exec "$real_ssh" \
+    -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null \
+    "$@"
