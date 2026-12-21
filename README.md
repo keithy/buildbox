@@ -1,3 +1,41 @@
+# BuildBox - Why?
+
+When a heavy build is too much for your laptop or standard CI/CD runner. A Hetzner `cx53` 16vCPU/32GB for ten minutes costs less than 1c.
+
+## BuildBox - How?
+
+Install BuildBox locally, it appears on your command line as `bb`.
+
+```
+cd my-big-project-dir
+bb build
+...
+```
+
+BuildBox takes care of: 
+
+- Renting a disposable cloud host
+- Syncing the local project source on to the build host
+- Installing build tools for that type of project
+- Remotely invoking the build
+- Bringing the built artefact home
+- Destroying (or parking) the host.
+
+The project lives elsewhere and borrows the tool. `bb` sits on your `PATH`, and a project declares what it builds—not where the build happens.
+
+## BuildBox - needs
+
+- **Local tools:** `git`, `ssh`, `tmux`, `mutagen`, `mise`, and `pkl` (as required by your box/config setup).
+- **Cloud credentials & keys:** Provider auth for `bashaform` (Hetzner / AWS) and SSH keys configured per [boxes/KEYS.md](boxes/KEYS.md).
+
+## Install
+
+```bash
+git clone --recurse-submodules https://github.com/keithy/buildbox.git
+cd buildbox
+./setup.sh
+```
+
 # buildbox
 
 A remote build framework. Rent a disposable cloud host, build a

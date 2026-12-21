@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 #
-# install.sh — install `bb` to a directory on your PATH.
+# setup.sh — install `bb` to a directory on your PATH.
 #
 # A thin wrapper over the setup-tool sub-suite, for people who would
 # rather run a script than remember the sub-command:
 #
-#   ./install.sh                       # dry-run, into ~/.local/bin
-#   ./install.sh --confirm             # do it
-#   ./install.sh /usr/local/bin -Y     # somewhere else, for real
+#   ./setup.sh                       # dry-run, into ~/.local/bin
+#   ./setup.sh --confirm             # do it
+#   ./setup.sh /usr/local/bin -Y     # somewhere else, for real
 #
 # The symlink is created by setup-tool's own self-install command, so
 # the behaviour — the PATH check, the directory check, the --force
