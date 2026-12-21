@@ -158,8 +158,12 @@ if [[ $launch_rc -eq 0 ]] && ! $DRYRUN; then
 
     if [[ -n "$address" ]]; then
         echo "address: $address"
-        # The configuration is rewritten with the address in it, so
-        # that the remote commands reach the host.
+        # The box's ssh_config gets the address, so that ssh reaches
+        # the host by its name and the address is where it belongs —
+        # with the machine, not in the model.
+        buildbox_host_write_ssh_config "${box_dir}/.box.json" "$address" >/dev/null
+        # The remote configuration is rewritten with the address in
+        # it, so that the remote commands reach the host.
         buildbox_host_write_config "${box_dir}/.box.json" "${BB_PROJECT:-$PWD}" "$address" >/dev/null
     else
         echo "address: not yet — the build will wait for the host to answer" >&2

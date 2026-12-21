@@ -74,27 +74,57 @@ remote_path="${remote_target#*:}"
 # sharing a host do not collide.
 session_name="${REMOTE_SESSION:-buildbox-${remote_host}}"
 
-# The ssh that reaches the host.
+# The host key of a disposable build host proves nothing: the box is
+# deleted and recreated, the provider reuses the address, and the next
+# host comes back at the same IP with a different key. Refusing it
+# stops every build after the first.
 #
-# Mutagen runs an ssh binary to reach the remote end, and takes the
-# path to it from MUTAGEN_SSH_PATH. The wrapper in remote-tool/bin
-# adds the host key options a disposable host needs — the same pair
-# the estate's preparation.ssh_config gives to a host reached as
-# "prep^$host" — because the provider reuses the address of the last
-# build host and the new one has a different key.
+# A *changed* key is fatal under every checking mode — ssh compares
+# it with what it has and refuses before asking — so the stale entry
+# is removed first. That is the estate's own reset^ pattern
+# ("LocalCommand ssh-keygen -R %h"), applied automatically.
+#
+# The askpass answers the question when the key is simply unknown.
+#
+# The host key of a disposable build host proves nothing: the box is
+# deleted and recreated, the provider reuses the address, and the next
+# host comes back at the same IP with a different key.
+#
+# That has two halves, and ssh treats them differently:
+#
+#   an UNKNOWN key is asked about — the prompt runs through
+#   SSH_ASKPASS, so the helper answers "yes" and the build goes on.
+#
+#   a CHANGED key is refused outright, before any question is asked.
+#   ssh compares it with the one it has and gives up, and there is
+#   nothing the askpass can do about that.
+#
+# So the entry for the address has to go first. That is the estate's
+# own reset^ pattern ("LocalCommand ssh-keygen -R %h"), applied
+# automatically, because a build host cannot be reached otherwise.
 #
 # It is set for every mutagen call, not just the create: terminating
 # a session reaches the host too.
-ssh_wrapper="${BUILDBOX_SSH:-${my_dir}/../bin/ssh}"
+ssh_askpass="${BUILDBOX_ASKPASS:-${my_dir}/../bin/askpass}"
+known_hosts_helper="${BUILDBOX_KNOWN_HOSTS:-${my_dir}/../bin/known-hosts}"
+export SSH_ASKPASS="$ssh_askpass"
+export SSH_ASKPASS_REQUIRE=force
+
+# The address is the ssh target's host part: "root@1.2.3.4" is
+# "1.2.3.4".
+ssh_host="${remote_host##*@}"
 
 if $LIST_SESSIONS; then
-    MUTAGEN_SSH_PATH="$ssh_wrapper" mutagen sync list
+    mutagen sync list
     exit 0
 fi
 
 if $TERMINATE; then
     $LOUD && echo "terminating mutagen session: $session_name"
-    $CONFIRM && MUTAGEN_SSH_PATH="$ssh_wrapper" mutagen sync terminate "$session_name" || true
+    # Forget the address's old host key first, for the same reason
+    # the create does: a changed key is refused outright.
+    "$known_hosts_helper" "$ssh_host" || true
+    $CONFIRM && mutagen sync terminate "$session_name" || true
     $DRYRUN && echo "${dim}dryrun:  --confirm required to proceed ${reset}"
     exit 0
 fi
@@ -144,7 +174,15 @@ for entry in "${ignore_list[@]}"; do
     [[ -n "$entry" ]] && ignore_args+=(--ignore "$entry")
 done
 
-$CONFIRM && MUTAGEN_SSH_PATH="$ssh_wrapper" mutagen sync create \
+# Forget the address's old host key before connecting to it.
+#
+# The address was a build host before this one, with a different key,
+# and ssh refuses a changed key outright. Removing the entry is the
+# estate's own reset^ pattern, and it is safe here because a build
+# host is thrown away.
+"$known_hosts_helper" "$ssh_host" || true
+
+$CONFIRM && mutagen sync create \
     --name "$session_name" \
     --mode two-way-resolved \
     --watch-mode portable \

@@ -131,6 +131,46 @@ buildbox_host_ssh_key ()
     printf '%s' "${key/#\~/$HOME}"
 }
 
+# buildbox_host_write_ssh_config() — write the box's ssh_config.
+#
+# Usage:
+#   buildbox_host_write_ssh_config "$box_json" "$address"
+#
+# Writes <box dir>/box.ssh_config, which is what ssh reads to reach
+# the host: the name, the user, the port, the key, and the address.
+#
+# The address lives here rather than in the box model, for the same
+# reason it does in the estate: the model describes the machine, and
+# the address is a fact about this particular instance of it. It is
+# also what `bf update-ip` rewrites.
+#
+# The name is a pattern with wildcards around it, so that it matches
+# the "prep^" prefixed form the estate reaches a disposable host by.
+buildbox_host_write_ssh_config ()
+{
+    local box_json="$1" address="$2"
+
+    local host user port key box_dir
+    host="$(jq -r '.box.name // empty' "$box_json" 2>/dev/null)"
+    [[ -z "$host" ]] && return 1
+
+    box_dir="$(dirname "$box_json")"
+    user="$(jq -r '.ssh.user // "root"' "$box_json" 2>/dev/null)"
+    port="$(jq -r '.ssh.port // 22' "$box_json" 2>/dev/null)"
+    key="$(buildbox_host_ssh_key "$box_json" 2>/dev/null || true)"
+
+    {
+        printf 'Host *%s*\n' "$host"
+        printf '    User %s\n' "$user"
+        printf '    Port %s\n' "$port"
+        [[ -n "$key" ]] && printf '    IdentityFile %s\n' "$key"
+        [[ -n "$address" ]] && printf '    Hostname %s\n' "$address"
+    } > "${box_dir}/box.ssh_config"
+
+    printf '%s' "${box_dir}/box.ssh_config"
+    return 0
+}
+
 # buildbox_host_write_config() — write the remote configuration for a
 # box and a project.
 #

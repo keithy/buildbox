@@ -59,3 +59,23 @@ remote_ssh_options ()
 
     return 0
 }
+
+# remote_known_hosts() — the file buildbox keeps its host keys in.
+#
+# Usage:
+#   known_hosts="$(remote_known_hosts)"
+#
+# buildbox has its own, and does not use the user's. A build host's
+# key says nothing — the host is deleted and recreated, and the
+# provider reuses the address — so recording it in the user's
+# permanent known_hosts only leaves a stale entry behind that makes
+# the next build fail.
+#
+# The user's file is left exactly as it was.
+remote_known_hosts ()
+{
+    local dir="${BUILDBOX_KNOWN_HOSTS_DIR:-${g_dir:-.}/config}"
+
+    mkdir -p "$dir" 2>/dev/null || true
+    printf '%s' "$dir/known_hosts"
+}
