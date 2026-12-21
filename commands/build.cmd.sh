@@ -165,7 +165,7 @@ trap 'rm -f "$prep_script"' EXIT
 # the toolchain is installed.
 PREP_PROJECT_DIR="$project" \
 PREP_REMOTE_PROJECT_DIR="$(buildbox_host_project_dir "$project")" \
-    bash bb prep _default --print > "$prep_script" 2>/dev/null || {
+    bash bb prep _default --print > "$prep_script" || {
     echo "error: could not generate the prep script" >&2
     bb release "$host" --confirm || true
     exit 1

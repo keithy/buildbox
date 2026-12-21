@@ -56,20 +56,10 @@ ssh_options=()
 $VERBOSE && ssh_options+=('-v')
 $DDEBUG && ssh_options+=('-vv')
 
-# The key. A build host has a key of its own, and ssh is given it
-# directly — the host is disposable and is not in the estate's
-# ~/.ssh/config, so there is nothing to resolve its name against.
-#
-# The key file is checked first: a key that is not there is a
-# mistake worth reporting, and ssh's own error for it ("Permission
-# denied") does not say which key was missing.
-if [[ -n "${REMOTE_KEY:-}" ]]; then
-    if [[ ! -f "$REMOTE_KEY" ]]; then
-        echo "error: the key for this host is not there: $REMOTE_KEY" >&2
-        exit 1
-    fi
-    ssh_options+=(-i "$REMOTE_KEY")
-fi
+# The key and the host key policy, both from the shared helper.
+# shellcheck source=../lib/ssh.sh
+source "${BUILDBOX_LIB:-${my_dir}/../lib}/ssh.sh"
+remote_ssh_options ssh_options "${REMOTE_KEY:-}" || exit 1
 
 # The command, for the message. The framework's IFS is newline-and-tab,
 # so "${args[*]}" would join the words with newlines — the display is

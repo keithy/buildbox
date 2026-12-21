@@ -141,7 +141,12 @@ if [[ $launch_rc -eq 0 ]] && ! $DRYRUN; then
     echo "address: waiting for the instance to get one"
     address=""
     for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+        # The answer is two lines — the instance id and the address —
+        # and the address is not there yet on a fresh instance. The
+        # provider says so with "NOTFOUND", which is not an address,
+        # so it is not taken for one.
         address="$(bb bashaform action --ip 2>/dev/null | tail -1)"
+        [[ "$address" == "NOTFOUND" || "$address" == "None" ]] && address=""
         [[ -n "$address" ]] && break
         sleep 5
     done
