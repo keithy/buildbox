@@ -58,7 +58,7 @@ $DDEBUG && ssh_options+=('-vv')
 
 # The key and the host key policy, both from the shared helper.
 # shellcheck source=../lib/ssh.sh
-source "${BUILDBOX_LIB:-${my_dir}/../lib}/ssh.sh"
+source "${BUILDBOX_LIB:-${my_dir}/../lib}/ssh.sh" || exit 1
 remote_ssh_options ssh_options "${REMOTE_KEY:-}" || exit 1
 
 # The command, for the message. The framework's IFS is newline-and-tab,

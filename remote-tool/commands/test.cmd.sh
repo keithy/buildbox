@@ -47,7 +47,7 @@ $DDEBUG && ssh_options+=('-vv')
 
 # The key and the host key policy, both from the shared helper.
 # shellcheck source=../lib/ssh.sh
-source "${BUILDBOX_LIB:-${my_dir}/../lib}/ssh.sh"
+source "${BUILDBOX_LIB:-${my_dir}/../lib}/ssh.sh" || exit 1
 remote_ssh_options ssh_options "${REMOTE_KEY:-}" || exit 1
 
 # How long to wait. A fresh instance is slow: the image boots, the
