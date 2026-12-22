@@ -124,6 +124,19 @@ if $TERMINATE; then
     # Forget the address's old host key first, for the same reason
     # the create does: a changed key is refused outright.
     "$known_hosts_helper" "$ssh_host" || true
+
+    # The last cycle is forced first.
+    #
+    # The session is terminated while the build host is still alive,
+    # and the artefact may still be on its way home: a fifty
+    # megabyte binary takes a moment to cross. Terminating without
+    # waiting throws it away — the build happened, the log came
+    # home, and the thing that was built did not.
+    #
+    # So the session is told to finish its cycle, and to wait for it.
+    $LOUD && echo "flushing the session — bringing the last of it home"
+    $CONFIRM && mutagen sync flush "$session_name" >/dev/null 2>&1 || true
+
     $CONFIRM && mutagen sync terminate "$session_name" || true
     $DRYRUN && echo "${dim}dryrun:  --confirm required to proceed ${reset}"
     exit 0
