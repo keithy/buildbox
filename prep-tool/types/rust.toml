@@ -20,7 +20,7 @@
 #
 # The syntax is docker's, so a "!" at the front takes a path back out
 # of the ignore list.
-ignore = '.git/*,node_modules/*,target/*,!target/release/*,target/release/deps/*,target/release/build/*,target/release/incremental/*,*.tmp'
+ignore = '.git/*,node_modules/*,result,target/*,!target/release/*,target/release/deps/*,target/release/build/*,target/release/incremental/*,*.tmp'
 
 [tools]
 rust = "latest"

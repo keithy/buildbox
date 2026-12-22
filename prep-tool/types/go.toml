@@ -15,7 +15,7 @@
 #
 # The syntax is docker's, so a "!" at the front takes a path back out
 # of the ignore list.
-ignore = '.git/*,node_modules/*,target/*,*.tmp'
+ignore = '.git/*,node_modules/*,result,target/*,*.tmp'
 
 [tools]
 go = "latest"

@@ -66,7 +66,16 @@ if [[ ! -f "$project/flake.nix" ]]; then
 fi
 
 # The build is Nix's, and the host has Nix on it.
-export BUILDBOX_BUILD_COMMAND="nix build"
+#
+# The output is copied out of the store afterwards, because that is
+# where a Nix build puts it: "nix build" leaves a "result" symlink
+# pointing into /nix/store, and the store is not in the project's
+# tree, so the artefact would stay on the host and the host is about
+# to be destroyed.
+#
+# The copy goes into _out/, which is where the artefact comes home
+# to.
+export BUILDBOX_BUILD_COMMAND="nix build && cp -rL result _out"
 export BUILDBOX_PREP_NIX=true
 
 # The flags go on to `bb build`, which does the lifecycle.
