@@ -227,6 +227,23 @@ if [[ "\${PREP_TYPE}" == "nix" || "\${PREP_NIX}" == "true" ]]; then
         fi
         echo "prep: nix — installed: \$(nix --version)"
     fi
+
+    # The experimental features.
+    #
+    # "nix build" and flakes are both behind a flag, and the flag is
+    # off by default: a plain nix build says "experimental Nix feature
+    # 'nix-command' is disabled" and stops.
+    #
+    # The sandbox is turned off as well. It needs to create user
+    # namespaces and mount things, which a container cannot always
+    # do, and a build that cannot build is worse than a build that is
+    # not quite as isolated.
+    mkdir -p /etc/nix
+    cat > /etc/nix/nix.conf <<'NIX_CONF'
+experimental-features = nix-command flakes
+sandbox = false
+NIX_CONF
+    echo "prep: nix — configured: nix-command, flakes, no sandbox"
 fi
 
 # --- the project's toolchain ---
