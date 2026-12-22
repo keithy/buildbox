@@ -164,9 +164,24 @@ else
 fi
 
 # --- the base packages ---
+#
+# The image's own setup is still running when the prep starts — the
+# cloud-init does an apt-get update of its own — and apt has one lock
+# for the lot. So the lock is waited for rather than fought over:
+# "Could not get lock /var/lib/apt/lists/lock" is not a failure of
+# the build host, it is the build host starting up.
 echo "prep: base — installing: git make build-essential"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
+waited=0
+until apt-get update -y; do
+    if [[ \$waited -ge 120 ]]; then
+        echo "error: apt is still locked after \${waited}s" >&2
+        exit 1
+    fi
+    [[ \$waited -eq 0 ]] && echo "prep: base — waiting for apt" >&2
+    sleep 5
+    waited=\$(( waited + 5 ))
+done
 apt-get install -y --no-install-recommends git make build-essential ca-certificates curl
 
 # --- the tools mise cannot install ---
@@ -302,9 +317,28 @@ fi
 # fetch what the build fetches, and a compiler for a build that
 # compiles anything. They come from the distribution, not from mise,
 # because mise has no registry entry for a C compiler.
+#
+# The image's own setup is still running when the prep starts — the
+# cloud-init does an apt-get update of its own — and apt has one lock
+# for the lot. So the lock is waited for rather than fought over:
+# "Could not get lock /var/lib/apt/lists/lock" is not a failure of
+# the build host, it is the build host starting up.
 echo "prep: base — installing: git make build-essential"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
+
+# The update is done in the loop, so that a locked one is simply
+# tried again rather than being a failure.
+waited=0
+until apt-get update -y; do
+    if [[ $waited -ge 120 ]]; then
+        echo "error: apt is still locked after ${waited}s" >&2
+        exit 1
+    fi
+    [[ $waited -eq 0 ]] && echo "prep: base — waiting for apt" >&2
+    sleep 5
+    waited=$(( waited + 5 ))
+done
+
 apt-get install -y --no-install-recommends git make build-essential ca-certificates curl || {
     echo "error: could not install the base packages" >&2
     exit 1
