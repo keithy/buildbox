@@ -8,6 +8,12 @@
 # interpreter version is the one thing that has to be right for
 # those wheels to exist.
 
+# What is not synced, for this type.
+#
+# The syntax is docker's, so a "!" at the front takes a path back out
+# of the ignore list.
+ignore = '.git/*,node_modules/*,target/*,*.tmp'
+
 [tools]
 python = "latest"
 

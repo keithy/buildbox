@@ -12,6 +12,12 @@
 # output. A project that wants a different output says so in its own
 # mise.toml, and that replaces this task.
 
+# What is not synced, for this type.
+#
+# The syntax is docker's, so a "!" at the front takes a path back out
+# of the ignore list.
+ignore = '.git/*,node_modules/*,target/*,*.tmp'
+
 [tasks.build]
 description = "build the project's Nix flake"
 run = "cd {{project}} && nix build"

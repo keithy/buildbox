@@ -171,6 +171,43 @@ buildbox_project_type ()
     return 0
 }
 
+# Where this library is.
+#
+# The types live next to it, one directory up. It is worked out from
+# the library's own path rather than from my_dir, because my_dir is
+# the directory of whatever script sourced this — and this is sourced
+# from more than one place.
+project_lib_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+
+# buildbox_project_type_ignore() — the type's ignore list.
+#
+# Usage:
+#   ignore="$(buildbox_project_type_ignore "$type")"
+#
+# What is not synced, for this type of project. A Rust project's
+# build directory holds the artefact as well as the rubbish, so the
+# list says which is which.
+#
+# A type with no list of its own has everything ignored that the
+# general list covers.
+buildbox_project_type_ignore ()
+{
+    local type="$1"
+    local types_dir="${PREP_TYPES_DIR:-${project_lib_dir}/../types}"
+
+    local config="${types_dir}/${type}.toml"
+    [[ -f "$config" ]] || config="${types_dir}/base.toml"
+    [[ -f "$config" ]] || return 1
+
+    local value
+    value="$(sed -n "s/^ignore[[:space:]]*=[[:space:]]*['\"]\(.*\)['\"][[:space:]]*$/\1/p" "$config" | head -1)"
+
+    [[ -z "$value" ]] && value=".git/*,node_modules/*,target/*,*.tmp"
+
+    printf '%s' "$value"
+    return 0
+}
+
 # buildbox_project_type_config() — the type's mise config.
 #
 # Usage:
@@ -188,7 +225,7 @@ buildbox_project_type ()
 buildbox_project_type_config ()
 {
     local type="$1"
-    local types_dir="${PREP_TYPES_DIR:-${my_dir}/../types}"
+    local types_dir="${PREP_TYPES_DIR:-${project_lib_dir}/../types}"
 
     [[ -f "$types_dir/$type.toml" ]] && {
         printf '%s' "$types_dir/$type.toml"
@@ -220,7 +257,13 @@ buildbox_project_type_config_body ()
 
     # The project's path has no spaces in it — it is a path made of a
     # directory name — so it is substituted literally.
-    sed "s|{{project}}|${project_dir}|g" "$config"
+    #
+    # The ignore list is taken out: it is buildbox's own note about
+    # what is not synced, not something mise knows about, and a
+    # config with a key mise does not know makes mise complain.
+    sed -e "s|{{project}}|${project_dir}|g" \
+        -e "/^ignore[[:space:]]*=/d" \
+        "$config"
 }
 
 # buildbox_project_tools() — the tools the project declares.

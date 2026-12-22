@@ -51,6 +51,10 @@ fi
 source "${BUILDBOX_LIB:-${g_dir}/remote-tool/lib}/host.sh"
 # shellcheck source=../remote-tool/lib/mechanism.sh
 source "${BUILDBOX_LIB:-${g_dir}/remote-tool/lib}/mechanism.sh"
+# The type of the project, and what it says is not synced. It is
+# worked out from the project, which is here, not from the host.
+# shellcheck source=../prep-tool/lib/project.sh
+source "${g_dir}/prep-tool/lib/project.sh"
 
 boxes_dir="${BUILDBOX_BOXES:-${g_dir}/boxes}"
 boxes_dir="${boxes_dir/#\~/$HOME}"
@@ -143,7 +147,11 @@ fi
 
 echo
 echo "── 3. sync ──────────────────────────────────────────────"
-if ! "$g_path" remote sync --confirm; then
+# What is not synced is the project's own answer: the type of the
+# project says which of its build directories holds the rubbish and
+# which holds the thing that was built.
+remote_ignore="$(buildbox_project_type_ignore "$(buildbox_project_type "$project")")"
+if ! REMOTE_IGNORE="$remote_ignore" "$g_path" remote sync --confirm; then
     echo "error: could not start the sync session" >&2
     "$g_path" release "$host" --confirm || true
     exit 1

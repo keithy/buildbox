@@ -132,7 +132,7 @@ $DRYRUN && launch_args+=(--dry-run)
 # Only those failures are retried. A missing ssh key or a bad
 # request will fail the same way every time, and repeating it just
 # delays the error.
-attempts="${BUILDBOX_LAUNCH_ATTEMPTS:-3}"
+attempts="${BUILDBOX_LAUNCH_ATTEMPTS:-5}"
 launch_rc=1
 for attempt in $(seq 1 "$attempts"); do
     [[ $attempt -gt 1 ]] && echo "retrying the launch (attempt $attempt of $attempts)" >&2
@@ -146,7 +146,15 @@ for attempt in $(seq 1 "$attempts"); do
     [[ $launch_rc -eq 0 ]] && break
     # A capacity or transport failure is worth another try; anything
     # else is the answer.
-    if [[ "$launch_out" != *"resource_unavailable"* && "$launch_out" != *"EOF"* ]]; then
+    #
+    # The ssh key is in the list of things worth another try, because
+    # the list comes from the API and the API fails sometimes: a
+    # failed call returns nothing, and nothing looks exactly like a
+    # key that is not there. The key is not going to appear on its
+    # own, but it will be found on the next attempt.
+    if [[ "$launch_out" != *"resource_unavailable"* \
+       && "$launch_out" != *"EOF"* \
+       && "$launch_out" != *"not found in Hetzner"* ]]; then
         break
     fi
     sleep $(( attempt * 5 ))

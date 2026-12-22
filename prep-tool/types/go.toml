@@ -11,6 +11,12 @@
 # Go it wants, and a version pinned here would be a guess — and a
 # guess about a compiler version is a wrong build.
 
+# What is not synced, for this type.
+#
+# The syntax is docker's, so a "!" at the front takes a path back out
+# of the ignore list.
+ignore = '.git/*,node_modules/*,target/*,*.tmp'
+
 [tools]
 go = "latest"
 

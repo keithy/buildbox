@@ -151,15 +151,27 @@ $LOUD && echo "mutagen ${local_dir} <-> ${remote_host}:${remote_path}"
 # It is configurable, because a project's own idea of what to leave
 # behind is worth having: REMOTE_IGNORE overrides the default.
 #
-# The ignore syntax is mutagen's, so a pattern is a path pattern: a
-# name matches at any depth, and "**" spans a path.
-remote_ignore="${REMOTE_IGNORE:-.git,node_modules,target,*.tmp}"
+# The ignore syntax is docker's, so a pattern is a path pattern and a
+# "!" at the front takes a path back out of the ignore list.
+#
+# The build directory is skipped, and the artefact is taken back out
+# of it. A Rust project's target/ is over a gigabyte of compiled
+# artefacts, and syncing it would cost more time than the build. But
+# the thing that was built is in there too — target/release/<name> —
+# and that is the whole point of the exercise.
+#
+# So: target/* is ignored, and !target/release is not. The debug
+# build stays behind, and the release build comes home.
+#
+# It is configurable, because a project's own idea of what to leave
+# behind is worth having: REMOTE_IGNORE overrides the default.
+remote_ignore="${REMOTE_IGNORE:-.git/*,node_modules/*,target/*,!target/release,*.tmp}"
 
 if $SHOW_ONLY; then
     echo "session: $session_name"
     echo "would:   mutagen sync create --name $session_name \\"
     echo "           --mode two-way-resolved --watch-mode portable \\"
-    echo "           --ignore-syntax mutagen \\"
+    echo "           --ignore-syntax docker \\"
     IFS=',' read -r -a ignore_list <<< "$remote_ignore"
     for entry in "${ignore_list[@]}"; do
         echo "           --ignore '$entry' \\"
@@ -186,7 +198,7 @@ $CONFIRM && mutagen sync create \
     --name "$session_name" \
     --mode two-way-resolved \
     --watch-mode portable \
-    --ignore-syntax mutagen \
+    --ignore-syntax docker \
     "${ignore_args[@]}" \
     "${local_dir}/" "${remote_host}:${remote_path}/" || true
 

@@ -12,6 +12,12 @@
 # A project with no Makefile and no mise config of its own has not
 # said how it is built, and the error says so rather than guessing.
 
+# What is not synced, for this type.
+#
+# The syntax is docker's, so a "!" at the front takes a path back out
+# of the ignore list.
+ignore = '.git/*,node_modules/*,target/*,*.tmp'
+
 [tools]
 
 [tasks.build]
