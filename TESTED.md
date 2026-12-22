@@ -22,8 +22,9 @@ local build of the same project is a macOS Mach-O binary — so the
 artefact is the one that was built on the host.
 
 The matrix is twelve builds — six languages, each in its plain form
-and its flake form — and it lives in `~/code/buildbox-matrix`. All
-twelve pass. `RESULTS.md` there has the detail.
+and its flake form — and it lives in `~/code/buildbox-matrix`, and at
+[github.com/keithy/buildbox-matrix](https://github.com/keithy/buildbox-matrix).
+All twelve pass. `RESULTS.md` there has the detail.
 
 `brz` is Breezy, a version control system in Rust with Python
 bindings. Its local release build takes about four minutes; it is
