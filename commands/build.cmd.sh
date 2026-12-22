@@ -245,6 +245,17 @@ remote_path="$(buildbox_host_project_dir "$project")"
 # ran.
 "$g_path" remote exec -- rm -f "$remote_path/.build.status" 2>/dev/null || true
 
+# The build runs under mise.
+#
+# The tools are installed by the prep, through mise, and mise puts
+# them in its own directory rather than on the PATH. A build that
+# runs outside mise's environment cannot see them: "make: go: No such
+# file or directory" is what a Go project says when the compiler is
+# installed but not on the PATH.
+#
+# So the build is run with "mise exec", which is the environment the
+# tools were installed into. It is the same thing bb does for itself.
+#
 # The task runs in the project.
 #
 # A task is run in the directory of the config that defines it, and
@@ -260,7 +271,7 @@ remote_path="$(buildbox_host_project_dir "$project")"
 # The tasks that are not mise tasks — "just build", "make build" —
 # are run in the shell's directory, which is the project already.
 "$g_path" remote exec -- \
-    "tmux new-session -d -s '$session' 'cd $remote_path && $build_command > $remote_path/_build.log 2>&1; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
+    "tmux new-session -d -s '$session' 'cd $remote_path && mise exec -- $build_command > $remote_path/_build.log 2>&1; echo EXIT=\$? > $remote_path/.build.status; sleep 3600'" || true
 
 # Watch for the status file the build writes when it finishes. The
 # build itself is not waited on over ssh — the session returns
