@@ -122,10 +122,26 @@ build_status="not run"
 build_rc=0
 started=""
 
+# The flag the nested calls carry.
+#
+# The nested calls need "--confirm" passed explicitly, because the
+# framework consumes it into a variable that does not survive into
+# the next process.
+#
+# A dry run says so instead. Without this, "bb build --dry-run"
+# would rent a real host: the rent was told --confirm whatever the
+# dry run said, and a build host that is not destroyed is a bill
+# that keeps arriving.
+if $CONFIRM; then
+    confirm_flag=(--confirm)
+else
+    confirm_flag=(--dry-run)
+fi
+
 # --- 1. rent ----------------------------------------------------------
 
 echo "── 1. rent ──────────────────────────────────────────────"
-if ! "$g_path" rent "$host" --confirm; then
+if ! "$g_path" rent "$host" "${confirm_flag[@]}"; then
     echo "error: could not rent the host" >&2
     exit 1
 fi
@@ -139,7 +155,7 @@ if ! "$g_path" remote test --wait; then
     # The host was rented, so it must be released, whatever went
     # wrong. A host that is left running because the build failed is
     # exactly the outcome this lifecycle exists to prevent.
-    "$g_path" release "$host" --confirm || true
+    "$g_path" release "$host" "${confirm_flag[@]}" || true
     exit 1
 fi
 
@@ -151,9 +167,9 @@ echo "── 3. sync ───────────────────�
 # project says which of its build directories holds the rubbish and
 # which holds the thing that was built.
 remote_ignore="$(buildbox_project_type_ignore "$(buildbox_project_type "$project")")"
-if ! REMOTE_IGNORE="$remote_ignore" "$g_path" remote sync --confirm; then
+if ! REMOTE_IGNORE="$remote_ignore" "$g_path" remote sync "${confirm_flag[@]}"; then
     echo "error: could not start the sync session" >&2
-    "$g_path" release "$host" --confirm || true
+    "$g_path" release "$host" "${confirm_flag[@]}" || true
     exit 1
 fi
 
@@ -171,17 +187,21 @@ trap 'rm -f "$prep_script"' EXIT
 # the local one, where the project is and where its type is worked
 # out, and the remote one, where the project is on the host and where
 # the toolchain is installed.
+#
+# PREP_NIX says the build goes through Nix, whatever the project's
+# language — which is what the two Nix builds ask for.
 PREP_PROJECT_DIR="$project" \
 PREP_REMOTE_PROJECT_DIR="$(buildbox_host_project_dir "$project")" \
+PREP_NIX="${BUILDBOX_PREP_NIX:-false}" \
     bash "$g_path" prep _default --print > "$prep_script" || {
     echo "error: could not generate the prep script" >&2
-    "$g_path" release "$host" --confirm || true
+    "$g_path" release "$host" "${confirm_flag[@]}" || true
     exit 1
 }
 
 if ! "$g_path" remote exec -- bash -s < "$prep_script"; then
     echo "error: the host could not be prepared" >&2
-    "$g_path" release "$host" --confirm || true
+    "$g_path" release "$host" "${confirm_flag[@]}" || true
     exit 1
 fi
 
@@ -199,7 +219,12 @@ started="$(date +%s)"
 #
 # The command is worked out here, on this machine, because the
 # project is here. The command runs on the host.
-build_command="$(buildbox_build_command "$project")"
+#
+# The builds that go through Nix say so instead, and they are the
+# two commands that ask for it: "bb build-flake" builds the
+# project's own flake, and "bb build-nix" provides one and builds
+# through it.
+build_command="${BUILDBOX_BUILD_COMMAND:-$(buildbox_build_command "$project")}"
 echo "build:  $build_command"
 
 # The build runs in the tmux session, so that a dropped ssh does not
@@ -290,7 +315,7 @@ $PARK && release_args+=(--park)
 if [[ ${#release_args[@]} -gt 0 ]]; then
     "$g_path" release "$host" "${release_args[@]}"
 else
-    "$g_path" release "$host" --confirm
+    "$g_path" release "$host" "${confirm_flag[@]}"
 fi
 release_rc=$?
 

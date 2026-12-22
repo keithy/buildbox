@@ -128,6 +128,10 @@ set -euo pipefail
 MISE_BIN="${MISE_BIN}"
 SYSTEM_CONFIG="${SYSTEM_CONFIG}"
 PREP_TYPE="${project_type}"
+# Whether the build goes through Nix, whatever the project's language.
+# The Nix project type installs it anyway; this is for the builds that
+# ask for it — "bb build-nix" and "bb build-flake".
+PREP_NIX="${PREP_NIX:-false}"
 # Where the project is ON THE HOST. This is not the local path: the
 # project is synced to /root/<project>/ on the build host, and that is
 # where the toolchain is installed and where mise runs.
@@ -172,7 +176,11 @@ apt-get install -y --no-install-recommends git make build-essential ca-certifica
 # the same thing the estate's 'nixos install nix' does, and for the
 # same reasons: refuse on NixOS, skip when it is already there, and
 # verify afterwards.
-if [[ "\${PREP_TYPE}" == "nix" ]]; then
+#
+# It is installed when the project is a Nix project, and when the
+# caller says the build goes through Nix — which is the case for
+# "bb build-nix" and "bb build-flake", whatever the project's language.
+if [[ "\${PREP_TYPE}" == "nix" || "\${PREP_NIX}" == "true" ]]; then
     if [[ -e /run/current-system || -e /etc/NIXOS ]]; then
         echo "prep: nix — refusing: this host is NixOS" >&2
         exit 1

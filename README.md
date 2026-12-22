@@ -148,6 +148,11 @@ the project types, the lifecycle, and the test scenario that came
 first — building the raw upstream Talos repository with nothing in it
 but a Makefile.
 
+[TESTED.md](TESTED.md) is the record of what has actually been run:
+which projects, on which hosts, what each build cost, and the edges
+that are still there. It is worth reading before assuming anything
+works.
+
 [boxes/README.md](boxes/README.md) covers the hosts and why they are
 shaped the way they are. [boxes/KEYS.md](boxes/KEYS.md) says how to
 provide a key.

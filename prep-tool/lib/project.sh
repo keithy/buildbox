@@ -39,6 +39,25 @@ BUILDBOX_PROJECT_MARKERS=(
     "nix:flake.lock"
 )
 
+# The extensions that say a project is C or C++.
+#
+# C and C++ have no marker file of their own: a C project is a
+# directory of .c files, and a C++ one a directory of .cpp files, and
+# there is no manifest that says so. So the files themselves are the
+# marker.
+#
+# The C++ extensions are checked first: a project with both .c and
+# .cpp files is a C++ project, or at least one that wants the C++
+# compiler. A .hpp header is a C++ header, but a .h is both, so it
+# says nothing on its own.
+BUILDBOX_PROJECT_EXTENSIONS=(
+    "cpp:.cpp"
+    "cpp:.cc"
+    "cpp:.cxx"
+    "cpp:.hpp"
+    "c:.c"
+)
+
 # buildbox_project_config() — the project's own mise config.
 #
 # Usage:
@@ -164,6 +183,21 @@ buildbox_project_type ()
                 return 0
             fi
         done
+
+        # The source files, for the languages that have no manifest.
+        #
+        # Only the top of the project is looked at: a directory of
+        # sources is the marker, and walking the whole tree would find
+        # a test fixture or a vendored copy and believe it.
+        for entry in "${BUILDBOX_PROJECT_EXTENSIONS[@]}"; do
+            type="${entry%%:*}"
+            marker="${entry#*:}"
+            if compgen -G "$dir/*$marker" >/dev/null 2>&1; then
+                printf '%s' "$type"
+                return 0
+            fi
+        done
+
         dir="$(dirname "$dir")"
     done
 
