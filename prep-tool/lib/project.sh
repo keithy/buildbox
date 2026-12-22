@@ -56,6 +56,7 @@ BUILDBOX_PROJECT_EXTENSIONS=(
     "cpp:.cxx"
     "cpp:.hpp"
     "c:.c"
+    "nim:.nim"
 )
 
 # buildbox_project_config() — the project's own mise config.
@@ -186,13 +187,19 @@ buildbox_project_type ()
 
         # The source files, for the languages that have no manifest.
         #
-        # Only the top of the project is looked at: a directory of
-        # sources is the marker, and walking the whole tree would find
-        # a test fixture or a vendored copy and believe it.
+        # The top of the project is looked at, and one directory down:
+        # a C project's sources are usually in src/, and a project
+        # that keeps them in the top is just as common. Further down
+        # than that would find a test fixture or a vendored copy and
+        # believe it.
         for entry in "${BUILDBOX_PROJECT_EXTENSIONS[@]}"; do
             type="${entry%%:*}"
             marker="${entry#*:}"
             if compgen -G "$dir/*$marker" >/dev/null 2>&1; then
+                printf '%s' "$type"
+                return 0
+            fi
+            if compgen -G "$dir/*/*$marker" >/dev/null 2>&1; then
                 printf '%s' "$type"
                 return 0
             fi
