@@ -110,6 +110,54 @@ buildbox_host_ssh_target ()
     fi
 }
 
+# buildbox_host_address() — the address of a running box.
+#
+# Usage:
+#   address="$(buildbox_host_address "$box_json")"
+#
+# The address is the remote configuration's target, not the box's
+# json: the json says what the box *is*, and the provider hands the
+# address back when the instance is created. The remote configuration
+# is where it is written down.
+#
+# The box's own ssh_config knows it too — the box's file gives the
+# address, and the estate's preparation.ssh_config gives the options.
+#
+# This is for the commands that need the address *later* than the
+# rent: the conversion of a box that was rented some time ago, and
+# the resume of a parked one. The rent itself asks the provider for
+# the address as it creates the instance, so it has it already.
+buildbox_host_address ()
+{
+    local box_json="$1"
+
+    local address box_dir
+
+    # The box's own ssh_config. It is per box, so it is the answer for
+    # *this* box and not for whichever one was configured last.
+    box_dir="$(dirname "$box_json")"
+    address="$(grep -A 6 "^Host " "${box_dir}/box.ssh_config" 2>/dev/null \
+        | grep -E "^[[:space:]]+Hostname " | head -1 | awk '{print $2}')"
+
+    if [[ -n "$address" ]]; then
+        printf '%s' "$address"
+        return 0
+    fi
+
+    # The remote configuration's target: root@<address>:<path>. It is
+    # the fallback, because it is written for whichever box the
+    # project was last pointed at.
+    address="$(grep -E "^REMOTE_TARGET=" "${g_dir:-$g_dir}/config/default.conf" 2>/dev/null \
+        | head -1 | sed -E "s/^REMOTE_TARGET='?[^@]*@([^:]+).*/\\1/")"
+
+    if [[ -n "$address" ]]; then
+        printf '%s' "$address"
+        return 0
+    fi
+
+    return 1
+}
+
 # buildbox_host_ssh_key() — the private key for a box.
 #
 # Usage:
