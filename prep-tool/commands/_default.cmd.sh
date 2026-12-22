@@ -182,7 +182,18 @@ until apt-get update -y; do
     sleep 5
     waited=\$(( waited + 5 ))
 done
-apt-get install -y --no-install-recommends git make build-essential ca-certificates curl
+# The install is done in a loop too, because it takes the dpkg
+# frontend lock as well — and the image's own install may still be
+# holding it.
+until apt-get install -y --no-install-recommends git make build-essential ca-certificates curl; do
+    if [[ \$waited -ge 120 ]]; then
+        echo "error: apt is still locked after \${waited}s" >&2
+        exit 1
+    fi
+    [[ \$waited -eq 0 ]] && echo "prep: base — waiting for apt" >&2
+    sleep 5
+    waited=\$(( waited + 5 ))
+done
 
 # --- the tools mise cannot install ---
 #
@@ -339,10 +350,15 @@ until apt-get update -y; do
     waited=$(( waited + 5 ))
 done
 
-apt-get install -y --no-install-recommends git make build-essential ca-certificates curl || {
-    echo "error: could not install the base packages" >&2
-    exit 1
-}
+until apt-get install -y --no-install-recommends git make build-essential ca-certificates curl; do
+    if [[ $waited -ge 120 ]]; then
+        echo "error: apt is still locked after ${waited}s" >&2
+        exit 1
+    fi
+    [[ $waited -eq 0 ]] && echo "prep: base — waiting for apt" >&2
+    sleep 5
+    waited=$(( waited + 5 ))
+done
 
 # --- the type's config ------------------------------------------------
 
