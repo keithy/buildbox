@@ -62,9 +62,6 @@ remote_ssh_options ()
 
 # remote_known_hosts() — the file buildbox keeps its host keys in.
 #
-# Usage:
-#   known_hosts="$(remote_known_hosts)"
-#
 # buildbox has its own, and does not use the user's. A build host's
 # key says nothing — the host is deleted and recreated, and the
 # provider reuses the address — so recording it in the user's
@@ -78,4 +75,39 @@ remote_known_hosts ()
 
     mkdir -p "$dir" 2>/dev/null || true
     printf '%s' "$dir/known_hosts"
+}
+
+# remote_run_within() — run a command, and give up after a time.
+#
+# Usage:
+#   remote_run_within 300 mutagen sync flush "$session"
+#
+# macOS has no timeout command of its own, and buildbox is a tool
+# people install, so it cannot assume the GNU coreutils are there.
+# The wait is done here instead: the command runs in the background,
+# and is killed if it is still going when the time is up.
+#
+# The command's output is passed through, so the caller sees it.
+remote_run_within ()
+{
+    local seconds="$1"
+    shift
+
+    "$@" &
+    local pid=$!
+
+    # Wait for it, up to the time. "kill -0" says whether the process
+    # is still there, which is how it is known to have finished.
+    local waited=0
+    while kill -0 "$pid" 2>/dev/null; do
+        if [[ "$waited" -ge "$seconds" ]]; then
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            return 124
+        fi
+        sleep 1
+        waited=$(( waited + 1 ))
+    done
+
+    wait "$pid"
 }

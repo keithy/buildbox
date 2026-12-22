@@ -74,6 +74,11 @@ remote_path="${remote_target#*:}"
 # sharing a host do not collide.
 session_name="${REMOTE_SESSION:-buildbox-${remote_host}}"
 
+# The shared library: how the host is reached, and how a command is
+# given a time.
+# shellcheck source=../lib/ssh.sh
+source "${BUILDBOX_LIB:-${my_dir}/../lib}/ssh.sh" || exit 1
+
 # The host key of a disposable build host proves nothing: the box is
 # deleted and recreated, the provider reuses the address, and the next
 # host comes back at the same IP with a different key. Refusing it
@@ -134,8 +139,21 @@ if $TERMINATE; then
     # home, and the thing that was built did not.
     #
     # So the session is told to finish its cycle, and to wait for it.
-    $LOUD && echo "flushing the session — bringing the last of it home"
-    $CONFIRM && mutagen sync flush "$session_name" >/dev/null 2>&1 || true
+    # This is a flush and not a pause: a flush forces a cycle now and
+    # transfers what is pending, while a pause only stops the session
+    # watching — which would lose exactly what is being saved.
+    #
+    # It is given a time, because a host left running is a bill that
+    # keeps arriving. If the transfer has not finished by then, the
+    # session is terminated anyway and the host is released.
+    flush_timeout="${REMOTE_FLUSH_TIMEOUT:-300}"
+    $LOUD && echo "flushing the session — bringing the last of it home (up to ${flush_timeout}s)"
+    # The flush is given a time, without needing the timeout command:
+    # macOS has no timeout of its own, and a tool that people install
+    # cannot assume the GNU coreutils are there.
+    if ! remote_run_within "$flush_timeout" mutagen sync flush "$session_name"; then
+        $LOUD && echo "warning: the session did not finish within ${flush_timeout}s — the last of it may not have come home" >&2
+    fi
 
     $CONFIRM && mutagen sync terminate "$session_name" || true
     $DRYRUN && echo "${dim}dryrun:  --confirm required to proceed ${reset}"
