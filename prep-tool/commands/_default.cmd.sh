@@ -158,7 +158,7 @@ else
     # with "Permission denied" on a perfectly writable target.
     curl -fsSL https://mise.run -o /tmp/mise-install.sh
     env MISE_INSTALL_PATH="\$MISE_BIN" MISE_INSTALL_SKIP_IF_EXISTS=1 \\
-        sh /tmp/mise-install.sh
+        sh /tmp/mise-install.sh < /dev/null
     rm -f /tmp/mise-install.sh
     echo "prep: mise — installed: \$("\$MISE_BIN" --version)"
 fi
@@ -173,7 +173,7 @@ fi
 echo "prep: base — installing: git make build-essential"
 export DEBIAN_FRONTEND=noninteractive
 waited=0
-until apt-get update -y; do
+until apt-get update -y < /dev/null; do
     if [[ \$waited -ge 120 ]]; then
         echo "error: apt is still locked after \${waited}s" >&2
         exit 1
@@ -185,7 +185,7 @@ done
 # The install is done in a loop too, because it takes the dpkg
 # frontend lock as well — and the image's own install may still be
 # holding it.
-until apt-get install -y --no-install-recommends git make build-essential ca-certificates curl; do
+until apt-get install -y --no-install-recommends git make build-essential ca-certificates curl < /dev/null; do
     if [[ \$waited -ge 120 ]]; then
         echo "error: apt is still locked after \${waited}s" >&2
         exit 1
@@ -216,7 +216,14 @@ if [[ "\${PREP_TYPE}" == "nix" || "\${PREP_NIX}" == "true" ]]; then
     else
         echo "prep: nix — installing"
         curl -fSL https://nixos.org/nix/install -o /tmp/nix-install.sh
-        sh /tmp/nix-install.sh --daemon
+        # The installer is given nothing on its standard input.
+        #
+        # The prep script itself arrives on standard input, and the
+        # installer reads it: it takes the rest of the script as its
+        # input and then waits for more, for ever, because there is
+        # no more. The prep never finishes, the host is never
+        # released, and the bill keeps arriving.
+        sh /tmp/nix-install.sh --daemon < /dev/null
         rm -f /tmp/nix-install.sh
         # The installer writes /etc/profile.d/nix.sh; the daemon's
         # PATH only reaches new login shells.
@@ -249,7 +256,7 @@ fi
 # --- the project's toolchain ---
 echo "prep: install — installing the tools"
 cd "\$PROJECT_DIR"
-"\$MISE_BIN" install
+"\$MISE_BIN" install < /dev/null
 echo "prep: tools —"
 "\$MISE_BIN" ls --current 2>/dev/null || true
 echo "prep: done"
@@ -329,7 +336,7 @@ else
         echo "error: could not download the mise installer" >&2
         exit 1
     fi
-    if ! env "${install_env[@]}" sh /tmp/mise-install.sh; then
+    if ! env "${install_env[@]}" sh /tmp/mise-install.sh < /dev/null; then
         echo "error: could not install mise" >&2
         rm -f /tmp/mise-install.sh
         exit 1
@@ -357,7 +364,7 @@ export DEBIAN_FRONTEND=noninteractive
 # The update is done in the loop, so that a locked one is simply
 # tried again rather than being a failure.
 waited=0
-until apt-get update -y; do
+until apt-get update -y < /dev/null; do
     if [[ $waited -ge 120 ]]; then
         echo "error: apt is still locked after ${waited}s" >&2
         exit 1
@@ -367,7 +374,7 @@ until apt-get update -y; do
     waited=$(( waited + 5 ))
 done
 
-until apt-get install -y --no-install-recommends git make build-essential ca-certificates curl; do
+until apt-get install -y --no-install-recommends git make build-essential ca-certificates curl < /dev/null; do
     if [[ $waited -ge 120 ]]; then
         echo "error: apt is still locked after ${waited}s" >&2
         exit 1
@@ -402,7 +409,13 @@ echo "prep: type — ${project_type} — wrote $SYSTEM_CONFIG"
 # the project config lives and where the tools' relative paths
 # resolve.
 echo "prep: install — installing the tools"
-( cd "$PROJECT_DIR" && "$MISE_BIN" install ) || {
+# The installer is given nothing on its standard input.
+#
+# The prep script itself arrives on standard input, and an installer
+# reads it: it takes the rest of the script as its input and then
+# waits for more, for ever, because there is no more. The prep never
+# finishes, the host is never released, and the bill keeps arriving.
+( cd "$PROJECT_DIR" && "$MISE_BIN" install < /dev/null ) || {
     echo "error: mise install failed" >&2
     exit 1
 }
