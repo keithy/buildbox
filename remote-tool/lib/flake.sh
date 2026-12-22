@@ -29,8 +29,12 @@
 # still a shell.
 #
 # Rust needs both rustc and cargo, and Nim needs both nim and nimble
-# — the compiler and the package manager. C++ gets g++ as well as gcc,
-# because that is the compiler it is built with.
+# — the compiler and the package manager.
+#
+# C and C++ take pkgs.stdenv.cc, which is the standard environment
+# with both the C and the C++ compiler in it. There is no "g++" in
+# nixpkgs: the compiler is reached through the standard environment,
+# not by name.
 BUILDBOX_FLAKE_TOOLS=(
     "rust:rustc cargo"
     "go:go"
@@ -38,8 +42,8 @@ BUILDBOX_FLAKE_TOOLS=(
     "python:python3"
     "nim:nim nimble"
     "zig:zig"
-    "c:gcc"
-    "cpp:gcc g++"
+    "c:stdenv.cc"
+    "cpp:stdenv.cc"
 )
 
 # buildbox_flake_tools() — the nixpkgs packages for a type.
