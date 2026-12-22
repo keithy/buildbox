@@ -143,6 +143,11 @@ costing.
 the buildkit container has no memory limit, so the host's RAM is the
 whole budget. `vlarge` leaves headroom.
 
+## The article
+
+[ARTICLE.md](ARTICLE.md) is the introduction: what it does, how it is
+shaped, and what happens when you point it at a project.
+
 ## More
 
 [PLAN.md](PLAN.md) is the full design: the sync model, the box model,
