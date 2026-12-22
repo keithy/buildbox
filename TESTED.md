@@ -14,11 +14,16 @@ The dates are the days the run was made.
 | `formae-mcp` | go | `just build` | `dist/pel/bin/formae-mcp` |
 | `laravel/rust` | rust | `mise run build` | `target/release/laravel-rust-skeleton` |
 | `brz` | rust | `make all` | **not yet run** |
+| the matrix, twelve builds | c, cpp, go, rust, python, nim | `make all`, and `nix build` | see below |
 
 `laravel/rust` and `formae-mcp` have been built on a rented host. The
 artefact that came home was a Linux ELF binary in both cases, and the
 local build of the same project is a macOS Mach-O binary — so the
 artefact is the one that was built on the host.
+
+The matrix is twelve builds — six languages, each in its plain form
+and its flake form — and it lives in `~/code/buildbox-matrix`. All
+twelve pass. `RESULTS.md` there has the detail.
 
 `brz` is Breezy, a version control system in Rust with Python
 bindings. Its local release build takes about four minutes; it is
@@ -72,26 +77,35 @@ tools it installs and the task that builds.
 |---|---|---|---|
 | `go` | `go` | `go build ./...` | **yes** |
 | `rust` | `rust` | `cargo build --release` | **yes** |
+| `c` | — (from the distribution) | `make` | **yes** |
+| `cpp` | — (from the distribution) | `make` | **yes** |
+| `python` | `python` | `python -m build` | **yes** |
+| `nim` | `nim` | `nimble build` | **yes** |
 | `base` | — | `make` | partly — see below |
 | `node` | `node` | `npm run build` | no |
-| `python` | `python` | `python -m build` | no |
-| `nim` | `nim` | `nimble build` | no |
 | `zig` | `zig` | `zig build` | no |
-| `nix` | — (system package) | `nix build` | no |
+| `nix` | — (system package) | `nix build` | **yes** |
 
 The `base` type was used for `laravel/rust`, which has no justfile
 and no Makefile, so the type's own task ran — `mise run build`. So
 the *fallback* path is tested: the type's task, not the project's.
 
-The other six have been checked only for being valid — the config
-parses, the tools resolve, the script generates. **None has been
-built.**
+C, C++, Go, Rust, Python and Nim have all been built on a rented
+host, each in its plain form and each through a Nix flake. `node` and
+`zig` have been checked only for being valid — the config parses, the
+tools resolve, the script generates. **Neither has been built.**
+
+C and C++ declare no tools, and that is not an oversight: mise has no
+registry entry for a C compiler, so it comes from the distribution.
+The base packages install `build-essential`, which is gcc, g++ and
+make, and that is what a C build needs.
 
 `nix` is different from the rest: Nix is a system package rather than
 a mise tool, so the prep installs it from the official installer. It
 follows the estate's `nixos install nix` pattern: it refuses to run
 on NixOS, skips the install if `/nix/store` is already there, and
-verifies afterwards. That path has never been run.
+verifies afterwards. That path has been run — six times, once for
+each flake form.
 
 ## The ways a project can say how it is built
 
@@ -107,6 +121,26 @@ type's `go build ./...` had failed — the Go module is under `cmd/`.
 `laravel/rust` has neither, so the type's task ran.
 
 `brz` has a Makefile, so `make all` — the third path, untested.
+
+## The three builds
+
+| command | the build is | Nix is |
+|---|---|---|
+| `bb build` | the project's own mechanism | not involved |
+| `bb build-flake` | `nix build`, through the project's own flake | installed |
+| `bb build-nix` | the project's own build, inside a development shell | installed |
+
+`bb build-nix` provides the flake, because the project has none: a
+development shell carrying the toolchain, with the project's own
+build running inside it. It is a toolchain and not a package, because
+a package would have to know the project's name, version,
+dependencies and layout — and there is no generic answer to that. A
+Rust project and a Go project are built in completely different
+ways.
+
+`bb build-flake` uses the project's own flake, and the artefact comes
+home in `_out/`, because a Nix build leaves its output in
+`/nix/store` and the store is not in the tree.
 
 ## The providers
 
@@ -169,6 +203,29 @@ found by reading the code or by testing locally.
 13. **The session was terminated while the artefact was still
     crossing.** Sixty-two megabytes takes a moment. The session now
     flushes and waits before it is terminated.
+14. **The image's own setup is still running when the prep starts.**
+    apt takes two locks — one for the package lists and one for the
+    dpkg frontend — and the cloud-init holds both. The prep waits for
+    them.
+15. **The tools are installed through mise, and mise puts them in its
+    own directory rather than on the PATH.** A build outside mise's
+    environment cannot see them: "make: go: No such file or
+    directory". The build runs under `mise exec`.
+16. **A dry run rented a real host.** The nested calls were all told
+    `--confirm`, whatever the dry run said.
+17. **The prep script arrives on standard input, and an installer
+    reads it.** The Nix installer took the rest of the script as its
+    input and waited for more, for ever. The prep never finished, the
+    host was never released, and the bill kept arriving.
+18. **Nix's experimental features are off by default,** and a Nix
+    build has no writable home — Go's cache and Cargo's registry both
+    live in `$HOME`. There is no `g++` in nixpkgs either: the C++
+    compiler is reached through `pkgs.stdenv.cc`.
+19. **A Nix build leaves its output in the store,** which is not in the
+    tree, so the artefact stayed on the host.
+
+The matrix found nine more of its own — they are in
+`~/code/buildbox-matrix/RESULTS.md`.
 
 ## The known edges
 

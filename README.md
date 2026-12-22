@@ -94,6 +94,8 @@ The commands:
 | `bb build` | the whole lifecycle |
 | `bb build --keep` | leave the host running for the next build |
 | `bb build --park` | snapshot the host and stop it |
+| `bb build-flake` | the whole lifecycle, building through the project's own Nix flake |
+| `bb build-nix` | the whole lifecycle, building inside a Nix development shell |
 | `bb rent` | just create the build host |
 | `bb release` | destroy the build host |
 | `bb host-select` | choose the build host: list them, or resolve one |
